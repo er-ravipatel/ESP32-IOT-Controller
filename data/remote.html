@@ -105,10 +105,20 @@
             <label>Device HTTP Base (optional)</label>
             <input id="s_http" placeholder="http://esp32-xxxx.local">
           </div>
+          <div>
+            <label>Keypad OTP (LED ON)</label>
+            <input id="s_otpOn" placeholder="e.g. 5599">
+          </div>
+          <div>
+            <label>Keypad OTP (LED OFF)</label>
+            <input id="s_otpOff" placeholder="e.g. 9955">
+          </div>
         </div>
         <div class="row" style="justify-content:flex-end;margin-top:10px;gap:8px">
           <button id="btnSave" class="btn">Save</button>
           <button id="btnTestHttp" class="btn secondary">Test HTTP</button>
+          <button id="btnOtpLoad" class="btn secondary">Load OTP</button>
+          <button id="btnOtpSave" class="btn secondary">Save OTP</button>
         </div>
         <p id="settingsNote" class="muted" style="margin:.5rem 0 0">Tip: When hosting this file anywhere, MQTT works cross‑origin. HTTP fallback requires the device to send CORS headers.</p>
       </details>
@@ -137,6 +147,15 @@
             <div id="hxUnit" class="muted">units</div>
           </div>
           <div class="row muted" style="font-size:.95rem">Raw: <span id="hxRaw">--</span> · Age: <span id="hxAge">--</span></div>
+        </div>
+        <div class="section" style="grid-column:1 / -1">
+          <h4>Keypad</h4>
+          <div class="row" style="gap:10px">
+            <div>Input: <strong id="keyStr" class="muted">(empty)</strong></div>
+            <span class="muted">age: <span id="keyAge">--</span> ms</span>
+          </div>
+          <div id="keyLog" class="muted" style="white-space:pre-wrap;max-height:8em;overflow:auto;margin-top:6px"></div>
+          <div class="muted" style="margin-top:6px">Note: requires Device HTTP Base and CORS on the device.</div>
         </div>
       </div>
     </main>
@@ -172,11 +191,12 @@
       const settingsEl = $('settings');
       const s_host=$('s_host'), s_port=$('s_port'), s_path=$('s_path'), s_user=$('s_user'), s_pass=$('s_pass'), s_client=$('s_client');
       const s_ledCmd=$('s_ledCmd'), s_ledState=$('s_ledState'), s_relCmd=$('s_relCmd'), s_relState=$('s_relState'), s_relCount=$('s_relCount'), s_hx=$('s_hx');
-      const s_http=$('s_http');
+      const s_http=$('s_http'), s_otpOn=$('s_otpOn'), s_otpOff=$('s_otpOff');
 
       const ledLive=$('ledLive'), ledInfo=$('ledInfo');
       const hxVal=$('hxVal'), hxUnit=$('hxUnit'), hxRaw=$('hxRaw'), hxAge=$('hxAge');
       const ledOnBtn=$('ledOn'), ledOffBtn=$('ledOff'), ledTogBtn=$('ledTog');
+      const keyStr=$('keyStr'), keyAge=$('keyAge');
 
       // Shared state
       let CFG = loadSettings();
@@ -212,7 +232,10 @@
       // Fill settings on load
       applySettingsToUI();
       $('btnSettings').onclick = ()=> settingsEl.open = !settingsEl.open;
-      $('btnSave').onclick = ()=>{ readSettingsFromUI(); saveSettings(CFG); applySettingsToUI(); renderRelays(); };
+      $('btnSave').onclick = ()=>{ readSettingsFromUI(); saveSettings(CFG); applySettingsToUI(); renderRelays(); keySeq=0; lastData=''; const log=keyLogEl(); if (log) log.textContent=''; };
+      // Keypad UI state
+      let keySeq = 0; let lastData = '';
+      const keyLogEl = ()=> $('keyLog');
 
       // Optional HTTP helpers (requires device CORS)
       async function httpJSON(path, timeoutMs=2500){
@@ -228,6 +251,17 @@
       $('btnTestHttp').onclick = async ()=>{
         const j = await httpJSON('/status', 3000);
         $('settingsNote').textContent = j ? `HTTP OK: IP ${j.ip||'?'} SSID ${j.ssid||''}` : 'HTTP test failed (CORS or device unreachable)';
+      };
+      $('btnOtpLoad').onclick = async ()=>{
+        const j = await httpJSON('/otp/get', 3000);
+        if (j) { s_otpOn.value = j.on || ''; s_otpOff.value = j.off || ''; }
+      };
+      $('btnOtpSave').onclick = async ()=>{
+        const onv = encodeURIComponent((s_otpOn.value||'').trim());
+        const offv= encodeURIComponent((s_otpOff.value||'').trim());
+        const p = `/otp/set?${onv?('on='+onv):''}${(onv&&offv)?'&':''}${offv?('off='+offv):''}`;
+        const j = await httpJSON(p, 3000);
+        $('settingsNote').textContent = (j && j.ok) ? 'OTP saved' : 'OTP save failed';
       };
 
       // Actions
@@ -342,6 +376,28 @@
       applySettingsToUI();
       renderRelays();
       setInterval(()=>{ if (lastHxAt) $('hxAge').textContent = (Date.now()-lastHxAt) + ' ms'; }, 500);
+      // Keypad polling (HTTP)
+      async function keyRefresh(){
+        if (!CFG.httpBase) return; // needs device HTTP base + CORS
+        try{
+          const j = await httpJSON('/keys');
+          if (j && j.ok){
+            if (typeof j.seq === 'number' && j.seq !== keySeq){
+              const log = keyLogEl();
+              if (log && lastData && lastData.length){
+                log.textContent += (log.textContent.length? '\n' : '') + lastData;
+                log.scrollTop = log.scrollHeight;
+              }
+              keySeq = j.seq;
+            }
+            lastData = j.data || '';
+            const view = (j.view && j.view.length) ? j.view : (j.data ? j.data.slice(-17) : '');
+            if (keyStr) keyStr.textContent = view || '(empty)';
+            if (keyAge) keyAge.textContent = (typeof j.age_ms === 'number') ? String(j.age_ms) : '--';
+          }
+        }catch(_){ /* ignore */ }
+      }
+      setInterval(keyRefresh, 250);
     </script>
   </body>
   </html>

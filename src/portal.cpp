@@ -21,6 +21,7 @@
 #include "relay.h"
 #include "relays.h"
 #include "keypad_service.h"
+#include "otp_config.h"
 
 namespace {
   WebServer server(80);
@@ -203,6 +204,18 @@ namespace Portal {
                     "\",\"len\":" + String((int)s.length()) +
                     ",\"seq\":" + String(seq) +
                     ",\"age_ms\":" + String(age) + "}";
+      server.send(200, "application/json", json);
+    });
+    // OTP config endpoints
+    server.on("/otp/get", HTTP_GET, []{
+      String json = String("{\"on\":\"") + OtpConfig::onCode() + "\",\"off\":\"" + OtpConfig::offCode() + "\"}";
+      server.send(200, "application/json", json);
+    });
+    server.on("/otp/set", HTTP_GET, []{
+      bool changed = false;
+      if (server.hasArg("on"))  { changed |= OtpConfig::setOn(server.arg("on")); }
+      if (server.hasArg("off")) { changed |= OtpConfig::setOff(server.arg("off")); }
+      String json = String("{\"ok\":") + (changed?"true":"false") + ",\"on\":\"" + OtpConfig::onCode() + "\",\"off\":\"" + OtpConfig::offCode() + "\"}";
       server.send(200, "application/json", json);
     });
     // Device status: Wi‑Fi + Internet reachability

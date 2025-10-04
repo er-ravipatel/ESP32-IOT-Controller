@@ -5,6 +5,7 @@
 #include "mqtt_min.h"
 #include "mqtt_config.h"
 #include "portal.h"
+#include "otp_config.h"
 
 // Default wiring (override via build_flags)
 #ifndef KEYPAD_ROWS
@@ -114,16 +115,22 @@ namespace KeypadService {
       Serial.print(key);
     }
 
-    // Pattern actions (non-destructive): check last 4 keys
-    if (g_len >= 4) {
-      char *p = &g_buf[g_len-4];
-      if (p[0]=='5' && p[1]=='5' && p[2]=='9' && p[3]=='9') {
-        Portal::setLed(true);
-        Serial.println(F("  => LED ON (pattern 5599)"));
-      } else if (p[0]=='9' && p[1]=='9' && p[2]=='5' && p[3]=='5') {
-        Portal::setLed(false);
-        Serial.println(F("  => LED OFF (pattern 9955)"));
+    // Pattern actions (non-destructive): check configured OTPs and legacy ones
+    auto endsWith = [&](const String& code)->bool{
+      size_t n = code.length(); if (n == 0 || g_len < n) return false;
+      for (size_t i = 0; i < n; ++i) {
+        if (g_buf[g_len - n + i] != code[i]) return false;
       }
+      return true;
+    };
+    const String& onCode  = OtpConfig::onCode();
+    const String& offCode = OtpConfig::offCode();
+    if (endsWith(onCode) || (g_len>=4 && g_buf[g_len-4]=='5'&&g_buf[g_len-3]=='5'&&g_buf[g_len-2]=='9'&&g_buf[g_len-1]=='9')) {
+      Portal::setLed(true);
+      Serial.println(F("  => LED ON (OTP/pattern)"));
+    } else if (endsWith(offCode) || (g_len>=4 && g_buf[g_len-4]=='9'&&g_buf[g_len-3]=='9'&&g_buf[g_len-2]=='5'&&g_buf[g_len-1]=='5')) {
+      Portal::setLed(false);
+      Serial.println(F("  => LED OFF (OTP/pattern)"));
     }
   }
 
