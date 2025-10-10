@@ -8,6 +8,8 @@
 #include <time.h>
 #include "relay.h"
 #include "relays.h"
+#include "otp_config.h"
+#include <ArduinoJson.h>
 
 #ifndef LED_BUILTIN
 #define LED_BUILTIN 2
@@ -119,6 +121,35 @@ namespace {
       else if (u == "TOGGLE" || u == "T") { Relay::toggle(); Serial.println(F("Relay[1]: TOGGLE (via MQTT)")); }
       else { Serial.println(F("MQTT: unknown RELAY command")); }
       publishRelayState(true);
+    } else if (t == MQTT_TOPIC_OTP_GET || t == MQTT_TOPIC_OTP_SET) {
+      // OTP GET/SET via MQTT
+      StaticJsonDocument<256> doc;
+      DeserializationError e = deserializeJson(doc, msg);
+      String replyTopic;
+      if (!e && doc["reply"].is<const char*>()) replyTopic = String((const char*)doc["reply"]);
+      if (replyTopic.length() == 0) {
+        // Fallback: publish to base + clientId from the request if provided, else base only
+        replyTopic = String(MQTT_TOPIC_OTP_RESP_BASE) + MQTT_CLIENT_ID;
+      }
+      if (t == MQTT_TOPIC_OTP_GET) {
+        StaticJsonDocument<192> out;
+        out["on"]  = OtpConfig::onCode();
+        out["off"] = OtpConfig::offCode();
+        String buf; serializeJson(out, buf);
+        g_mqtt.publish(replyTopic.c_str(), buf.c_str(), false);
+      } else { // SET
+        bool ok = false;
+        if (!e) {
+          if (doc.containsKey("on"))  ok |= OtpConfig::setOn(String((const char*)doc["on"])) ;
+          if (doc.containsKey("off")) ok |= OtpConfig::setOff(String((const char*)doc["off"]));
+        }
+        StaticJsonDocument<192> out;
+        out["ok"]  = ok;
+        out["on"]  = OtpConfig::onCode();
+        out["off"] = OtpConfig::offCode();
+        String buf; serializeJson(out, buf);
+        g_mqtt.publish(replyTopic.c_str(), buf.c_str(), false);
+      }
     } else {
       // Per-channel topics
       for (size_t i1 = 1; i1 <= Relays::count(); ++i1) {
@@ -207,6 +238,10 @@ namespace {
       Serial.print(F("MQTT: subscribed to ")); Serial.println(MQTT_TOPIC_CMD);
       g_mqtt.subscribe(MQTT_TOPIC_RELAY_CMD);
       Serial.print(F("MQTT: subscribed to ")); Serial.println(MQTT_TOPIC_RELAY_CMD);
+      g_mqtt.subscribe(MQTT_TOPIC_OTP_GET);
+      Serial.print(F("MQTT: subscribed to ")); Serial.println(MQTT_TOPIC_OTP_GET);
+      g_mqtt.subscribe(MQTT_TOPIC_OTP_SET);
+      Serial.print(F("MQTT: subscribed to ")); Serial.println(MQTT_TOPIC_OTP_SET);
       // Subscribe per-relay command topics
       for (size_t i1 = 1; i1 <= Relays::count(); ++i1) {
         String t = relayCmdTopicFor(i1);
@@ -252,4 +287,3 @@ namespace MqttMin {
     return g_mqtt.publish(topic, payload, retained);
   }
 }
-

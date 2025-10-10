@@ -28,6 +28,11 @@ namespace {
   DNSServer dns;
   bool g_running = false;
   bool g_newCreds = false;
+  inline void addCORS() {
+    server.sendHeader("Access-Control-Allow-Origin", "*");
+    server.sendHeader("Access-Control-Allow-Methods", "GET, OPTIONS");
+    server.sendHeader("Access-Control-Allow-Headers", "*");
+  }
 
 #ifndef LED_BUILTIN
 #define LED_BUILTIN 2
@@ -168,28 +173,28 @@ namespace Portal {
                     ",\"age_ms\":" + (age==UINT32_MAX?String(-1):String(age)) +
                     ",\"scale\":" + String(HxService::currentScale(), 6) +
                     "}";
-      server.send(200, "application/json", json);
+      addCORS(); server.send(200, "application/json", json);
     });
     server.on("/hx/tare", HTTP_GET, []{
       bool ok = HxService::tare(8);
-      server.send(200, "application/json", String("{\"ok\":") + (ok?"true":"false") + "}");
+      addCORS(); server.send(200, "application/json", String("{\"ok\":") + (ok?"true":"false") + "}");
     });
     server.on("/hx/scale", HTTP_GET, []{
       if (!server.hasArg("k")) { server.send(400, "text/plain", "Missing k"); return; }
       float k = server.arg("k").toFloat(); if (k <= 0.f) { server.send(400, "text/plain", "k must be > 0"); return; }
       HxService::setScale(k);
-      server.send(200, "application/json", String("{\"ok\":true,\"scale\":") + String(HxService::currentScale(),6) + "}");
+      addCORS(); server.send(200, "application/json", String("{\"ok\":true,\"scale\":") + String(HxService::currentScale(),6) + "}");
     });
     server.on("/hx/config", HTTP_GET, []{
       String json = String("{\"scale\":") + String(HxService::currentScale(),6) +
                     ",\"offset\":" + String(HxService::currentOffset()) + "}";
-      server.send(200, "application/json", json);
+      addCORS(); server.send(200, "application/json", json);
     });
     // Last keypad key endpoint
     server.on("/key", HTTP_GET, []{
       char k=0; uint32_t age=UINT32_MAX; bool ok = KeypadService::getLast(k, age);
       String json = String("{\"ok\":") + (ok?"true":"false") + ",\"key\":\"" + (ok?String(k):String("")) + "\",\"age_ms\":" + String(ok?age:UINT32_MAX) + "}";
-      server.send(200, "application/json", json);
+      addCORS(); server.send(200, "application/json", json);
     });
     // Full keypad buffer endpoint
     server.on("/keys", HTTP_GET, []{
@@ -204,19 +209,30 @@ namespace Portal {
                     "\",\"len\":" + String((int)s.length()) +
                     ",\"seq\":" + String(seq) +
                     ",\"age_ms\":" + String(age) + "}";
-      server.send(200, "application/json", json);
+      addCORS(); server.send(200, "application/json", json);
     });
+    // Preflight for keys
+    server.on("/keys", HTTP_OPTIONS, []{ addCORS(); server.send(204, "text/plain", ""); });
     // OTP config endpoints
     server.on("/otp/get", HTTP_GET, []{
+      Serial.println(F("OTP: load requested"));
       String json = String("{\"on\":\"") + OtpConfig::onCode() + "\",\"off\":\"" + OtpConfig::offCode() + "\"}";
-      server.send(200, "application/json", json);
+      addCORS(); server.send(200, "application/json", json);
     });
     server.on("/otp/set", HTTP_GET, []{
+      String aon  = server.hasArg("on")  ? server.arg("on")  : String();
+      String aoff = server.hasArg("off") ? server.arg("off") : String();
+      Serial.print(F("OTP: save requested on='")); Serial.print(aon);
+      Serial.print(F("' off='")); Serial.print(aoff); Serial.println(F("'"));
       bool changed = false;
-      if (server.hasArg("on"))  { changed |= OtpConfig::setOn(server.arg("on")); }
-      if (server.hasArg("off")) { changed |= OtpConfig::setOff(server.arg("off")); }
-      String json = String("{\"ok\":") + (changed?"true":"false") + ",\"on\":\"" + OtpConfig::onCode() + "\",\"off\":\"" + OtpConfig::offCode() + "\"}";
-      server.send(200, "application/json", json);
+      if (server.hasArg("on"))  { changed |= OtpConfig::setOn(aon); }
+      if (server.hasArg("off")) { changed |= OtpConfig::setOff(aoff); }
+      Serial.println(changed ? F("OTP: saved") : F("OTP: no change or save failed"));
+      String json = String("{") +
+                    "\"ok\":" + (changed? String("true"):String("false")) +
+                    ",\"on\":\"" + OtpConfig::onCode() +
+                    "\",\"off\":\"" + OtpConfig::offCode() + "\"}";
+      addCORS(); server.send(200, "application/json", json);
     });
     // Device status: Wi‑Fi + Internet reachability
     server.on("/status", HTTP_GET, []{
@@ -242,14 +258,14 @@ namespace Portal {
                     ",\"internet\":" + (internet?"true":"false") +
                     ",\"mdns\":\"" + String(host) + ".local\"" +
                     "}";
-      server.send(200, "application/json", json);
+      addCORS(); server.send(200, "application/json", json);
     });
     // LED control endpoints (work both before/after STA connect)
     server.on("/state", HTTP_GET, []{
-      server.send(200, "application/json", String("{\"on\":") + (ledOn?"true":"false") + "}");
+      addCORS(); server.send(200, "application/json", String("{\"on\":") + (ledOn?"true":"false") + "}");
     });
-    server.on("/on", HTTP_GET, []{ writeLed(true); server.send(200, "application/json", "{\"on\":true}"); });
-    server.on("/off", HTTP_GET, []{ writeLed(false); server.send(200, "application/json", "{\"on\":false}"); });
+    server.on("/on", HTTP_GET, []{ writeLed(true); addCORS(); server.send(200, "application/json", "{\"on\":true}"); });
+    server.on("/off", HTTP_GET, []{ writeLed(false); addCORS(); server.send(200, "application/json", "{\"on\":false}"); });
     server.on("/toggle", HTTP_GET, []{
       int level = digitalRead(LED_BUILTIN);
       bool on = LED_ACTIVE_HIGH ? (level == HIGH) : (level == LOW);
@@ -258,20 +274,23 @@ namespace Portal {
       server.send(200, "application/json", String("{\"on\":") + (next?"true":"false") + "}");
     });
     // Relay control endpoints (single/compat)
-    server.on("/relay/state", HTTP_GET, []{ server.send(200, "application/json", String("{\"on\":") + (Relay::get()?"true":"false") + "}"); });
-    server.on("/relay/on", HTTP_GET, []{ Relay::set(true); server.send(200, "application/json", "{\"on\":true}"); });
-    server.on("/relay/off", HTTP_GET, []{ Relay::set(false); server.send(200, "application/json", "{\"on\":false}"); });
-    server.on("/relay/toggle", HTTP_GET, []{ Relay::toggle(); server.send(200, "application/json", String("{\"on\":") + (Relay::get()?"true":"false") + "}"); });
+    server.on("/relay/state", HTTP_GET, []{ addCORS(); server.send(200, "application/json", String("{\"on\":") + (Relay::get()?"true":"false") + "}"); });
+    server.on("/relay/on", HTTP_GET, []{ Relay::set(true); addCORS(); server.send(200, "application/json", "{\"on\":true}"); });
+    server.on("/relay/off", HTTP_GET, []{ Relay::set(false); addCORS(); server.send(200, "application/json", "{\"on\":false}"); });
+    server.on("/relay/toggle", HTTP_GET, []{ Relay::toggle(); addCORS(); server.send(200, "application/json", String("{\"on\":") + (Relay::get()?"true":"false") + "}"); });
 
     // Per-channel relay endpoints: /relay/{i}/on, /relay/{i}/off, /relay/{i}/toggle, /relay/{i}/state (1-based)
     for (size_t i = 1; i <= Relays::count(); ++i) {
       const String base = String("/relay/") + String(i);
       const int idx = (int)i - 1;
-      server.on((base + "/state").c_str(), HTTP_GET, [idx]{ server.send(200, "application/json", String("{\"on\":") + (Relays::get(idx)?"true":"false") + "}"); });
-      server.on((base + "/on").c_str(),    HTTP_GET, [idx]{ Relays::set(idx, true);  server.send(200, "application/json", "{\"on\":true}"); });
-      server.on((base + "/off").c_str(),   HTTP_GET, [idx]{ Relays::set(idx, false); server.send(200, "application/json", "{\"on\":false}"); });
-      server.on((base + "/toggle").c_str(),HTTP_GET, [idx]{ Relays::toggle(idx);      server.send(200, "application/json", String("{\"on\":") + (Relays::get(idx)?"true":"false") + "}"); });
+      server.on((base + "/state").c_str(), HTTP_GET, [idx]{ addCORS(); server.send(200, "application/json", String("{\"on\":") + (Relays::get(idx)?"true":"false") + "}"); });
+      server.on((base + "/on").c_str(),    HTTP_GET, [idx]{ Relays::set(idx, true);  addCORS(); server.send(200, "application/json", "{\"on\":true}"); });
+      server.on((base + "/off").c_str(),   HTTP_GET, [idx]{ Relays::set(idx, false); addCORS(); server.send(200, "application/json", "{\"on\":false}"); });
+      server.on((base + "/toggle").c_str(),HTTP_GET, [idx]{ Relays::toggle(idx);      addCORS(); server.send(200, "application/json", String("{\"on\":") + (Relays::get(idx)?"true":"false") + "}"); });
     }
+    // OTP config endpoints (with CORS + preflight)
+    server.on("/otp/get", HTTP_OPTIONS, []{ addCORS(); server.send(204, "text/plain", ""); });
+    server.on("/otp/set", HTTP_OPTIONS, []{ addCORS(); server.send(204, "text/plain", ""); });
     server.onNotFound([]{
       String path = server.uri();
       if (!serveFile(path)) handleRoot();

@@ -15,3 +15,8 @@ const char* MQTT_TOPIC_STATE = "esp32/led/state"; // device publishes retained s
 const char* MQTT_TOPIC_HX711 = "esp32/hx711/weight"; // device publishes JSON readings here
 const char* MQTT_TOPIC_RELAY_CMD   = "esp32/relay/cmd";
 const char* MQTT_TOPIC_RELAY_STATE = "esp32/relay/state";
+
+// OTP via MQTT
+const char* MQTT_TOPIC_OTP_GET        = "esp32/otp/get";
+const char* MQTT_TOPIC_OTP_SET        = "esp32/otp/set";
+const char* MQTT_TOPIC_OTP_RESP_BASE  = "esp32/otp/resp/"; // device will publish to <base><replySuffix>

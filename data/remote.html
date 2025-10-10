@@ -252,16 +252,44 @@
         const j = await httpJSON('/status', 3000);
         $('settingsNote').textContent = j ? `HTTP OK: IP ${j.ip||'?'} SSID ${j.ssid||''}` : 'HTTP test failed (CORS or device unreachable)';
       };
+      // MQTT-based OTP load/save with HTTP fallback if MQTT is not connected
+      const otpReplyTopic = ()=> `esp32/otp/resp/${CFG.clientId}`;
       $('btnOtpLoad').onclick = async ()=>{
-        const j = await httpJSON('/otp/get', 3000);
-        if (j) { s_otpOn.value = j.on || ''; s_otpOff.value = j.off || ''; }
+        console.log('[OTP] Load clicked');
+        if (mqttConnected && client) {
+          const payload = JSON.stringify({ reply: otpReplyTopic() });
+          client.publish('esp32/otp/get', payload);
+          $('settingsNote').textContent = 'OTP load sent (MQTT)';
+        } else if (CFG.httpBase) {
+          try{
+            const j = await httpJSON('/otp/get', 3000);
+            if (j) { s_otpOn.value = j.on || ''; s_otpOff.value = j.off || ''; $('settingsNote').textContent = 'OTP loaded (HTTP)'; }
+            else { $('settingsNote').textContent = 'OTP load failed'; }
+          }catch(e){ console.error('[OTP] load error', e); $('settingsNote').textContent = 'OTP load error'; }
+        } else {
+          $('settingsNote').textContent = 'Connect MQTT or set Device HTTP Base';
+        }
       };
       $('btnOtpSave').onclick = async ()=>{
-        const onv = encodeURIComponent((s_otpOn.value||'').trim());
-        const offv= encodeURIComponent((s_otpOff.value||'').trim());
-        const p = `/otp/set?${onv?('on='+onv):''}${(onv&&offv)?'&':''}${offv?('off='+offv):''}`;
-        const j = await httpJSON(p, 3000);
-        $('settingsNote').textContent = (j && j.ok) ? 'OTP saved' : 'OTP save failed';
+        console.log('[OTP] Save clicked');
+        const onv = (s_otpOn.value||'').trim();
+        const offv= (s_otpOff.value||'').trim();
+        if (mqttConnected && client) {
+          const body = { reply: otpReplyTopic() };
+          if (onv.length)  body.on  = onv;
+          if (offv.length) body.off = offv;
+          client.publish('esp32/otp/set', JSON.stringify(body));
+          $('settingsNote').textContent = 'OTP save sent (MQTT)';
+        } else if (CFG.httpBase) {
+          const qs = `${onv?('on='+encodeURIComponent(onv)):''}${(onv&&offv)?'&':''}${offv?('off='+encodeURIComponent(offv)):''}`;
+          if (!qs) { $('settingsNote').textContent = 'Nothing to save (enter at least one PIN)'; return; }
+          try{
+            const j = await httpJSON(`/otp/set?${qs}`, 3000);
+            $('settingsNote').textContent = (j && j.ok) ? 'OTP saved (HTTP)' : 'OTP save failed';
+          }catch(e){ console.error('[OTP] save error', e); $('settingsNote').textContent = 'OTP save error'; }
+        } else {
+          $('settingsNote').textContent = 'Connect MQTT or set Device HTTP Base';
+        }
       };
 
       // Actions
@@ -339,6 +367,8 @@
           mqttConnected = true; connEl.textContent = 'Connected'; connEl.className = 'ok';
           client.subscribe([CFG.ledState, CFG.hxTopic]);
           for (let i=1;i<=CFG.relayCount;i++) client.subscribe(relayStateTopicFor(i));
+          // OTP replies
+          client.subscribe(otpReplyTopic());
         });
         client.on('reconnect', ()=>{ connEl.textContent = 'Reconnecting…'; connEl.className = 'warn'; });
         client.on('offline',  ()=>{ connEl.textContent = 'Offline'; connEl.className = 'warn'; });
@@ -357,6 +387,14 @@
               if (typeof j.raw  !== 'undefined') $('hxRaw').textContent = String(j.raw);
               if (typeof j.age_ms !== 'undefined') { $('hxAge').textContent = String(j.age_ms) + ' ms'; lastHxAt = Date.now(); }
               else { lastHxAt = Date.now(); $('hxAge').textContent = '0 ms'; }
+            } else if (topic === otpReplyTopic()) {
+              try{
+                const j = JSON.parse(s);
+                if (typeof j.on === 'string')  s_otpOn.value  = j.on;
+                if (typeof j.off === 'string') s_otpOff.value = j.off;
+                if (typeof j.ok === 'boolean') $('settingsNote').textContent = j.ok ? 'OTP saved (MQTT)' : 'OTP save failed';
+                else $('settingsNote').textContent = 'OTP loaded (MQTT)';
+              }catch(_){ /* ignore */ }
             } else {
               for (let i=1;i<=CFG.relayCount;i++){
                 if (topic === relayStateTopicFor(i)){

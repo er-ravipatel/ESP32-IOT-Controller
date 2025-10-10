@@ -19,3 +19,8 @@ extern const char* MQTT_TOPIC_HX711;
 // Relay topics
 extern const char* MQTT_TOPIC_RELAY_CMD;   // subscribe: ON/OFF/TOGGLE/1/0
 extern const char* MQTT_TOPIC_RELAY_STATE; // publish retained: {"on":true|false}
+
+// OTP topics (for keypad PIN config via MQTT)
+extern const char* MQTT_TOPIC_OTP_GET;       // subscribe: JSON {"reply":"<topic>"}
+extern const char* MQTT_TOPIC_OTP_SET;       // subscribe: JSON {"on":"PIN","off":"PIN","reply":"<topic>"}
+extern const char* MQTT_TOPIC_OTP_RESP_BASE; // responses published to <base><clientReply> or provided reply
