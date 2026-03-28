@@ -70,6 +70,50 @@
 
 ---
 
+### Box State Machine Events
+
+Published by `src/box_state.cpp` — combines door sensor + weight sensor.
+
+| Topic | Direction | Payload | Notes |
+|-------|-----------|---------|-------|
+| `esp32/box/door` | Publish (TX) | `{"open":true/false}` | Retained — door state |
+| `esp32/box/parcel` | Publish (TX) | `{"present":true,"weight":523.4}` | Retained — parcel state |
+| `esp32/box/event` | Publish (TX) | `{"type":"<event>"}` | Not retained — instant events |
+
+#### Event Types (`esp32/box/event`)
+
+| Event | When |
+|-------|------|
+| `door_opened` | Door opens |
+| `door_closed_empty` | Door closes, no parcel inside |
+| `parcel_received` | Parcel placed in box (weight > 25g, door open) |
+| `parcel_secured` | Door closed with parcel — relay auto-locked |
+| `parcel_retrieved` | Owner removes parcel |
+| `parcel_removed` | Parcel removed before door was closed |
+| `door_left_open` | Door open > 30s, no parcel |
+| `door_left_open_with_parcel` | Door open > 30s, parcel inside |
+
+#### Box State Machine Flow
+```
+IDLE
+ └─ door opens ──────────────────────────► DOOR_OPEN
+                                               │
+                        parcel detected (>25g) ├──────► PARCEL_IN_OPEN
+                        (audio: received.mp3)  │              │
+                                               │    door closes → auto-lock
+                        door closes (empty)    │    (audio: locked.mp3)
+                              │                │              │
+                              ▼                │              ▼
+                            IDLE ◄─────────────┘       PARCEL_SECURED
+                                                              │
+                                               parcel removed (owner retrieves)
+                                                              │
+                                                              ▼
+                                                            IDLE
+```
+
+---
+
 ## State Heartbeat
 
 LED state and relay state are re-published every **30 seconds** as a heartbeat, even without a command. This keeps retained messages fresh.

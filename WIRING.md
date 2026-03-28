@@ -2,7 +2,7 @@
 
 ## Project: Courier Delivery Box Lock Controller
 
-This ESP32 controls a solenoid lock on a courier delivery box. The relay (GPIO 26) drives the solenoid. A weight sensor (HX711) detects parcel presence. A 4x4 keypad allows PIN-based local entry.
+This ESP32 controls a solenoid lock on a courier delivery box. The relay (GPIO 26) drives the solenoid. A microswitch (GPIO 13) detects door open/close. A weight sensor (HX711) detects parcel presence. A 4x4 keypad allows PIN-based local entry. A MAX98357A I2S amplifier + speaker provides audio feedback.
 
 ---
 
@@ -110,6 +110,98 @@ To enable Relay 2–4, add to `build_flags` in `platformio.ini`:
 ```ini
   -DRELAY_ACTIVE_HIGH=0
 ```
+
+---
+
+### Microswitch — Door Sensor (GPIO 13)
+
+**Detects door open/close. Used by box state machine.**
+
+| Microswitch Pin | Connect To |
+|----------------|-----------|
+| COM | ESP32 GPIO 13 |
+| NO | GND |
+| NC | Leave empty |
+
+> Door **CLOSED** = switch pressed = GPIO LOW
+> Door **OPEN** = switch free = GPIO HIGH
+> Uses `INPUT_PULLUP` — no external resistor needed.
+> Mount switch body on door frame, lever arm gets pressed when door closes.
+
+---
+
+### MAX98357A — I2S Audio Amplifier
+
+**Drives speaker for audio feedback (parcel received, door locked, access granted etc.)**
+
+| MAX98357A Pin | Connect To |
+|--------------|-----------|
+| VIN | 5V |
+| GND | GND |
+| BCLK | ESP32 GPIO 27 |
+| LRC | ESP32 GPIO 14 |
+| DIN | ESP32 GPIO 25 |
+| GAIN | Leave floating (9dB default) |
+| SD | Leave floating (always on) |
+| SD+ | Speaker (+) |
+| SD– | Speaker (–) |
+
+> Use a **4Ω or 8Ω, 2–3W speaker** (40mm recommended).
+> Power from ESP32 5V via breadboard power rail.
+
+#### Audio Files (stored in LittleFS `/audio/`)
+
+| File | Plays when |
+|------|-----------|
+| `received.mp3` | Parcel placed in box (weight detected) |
+| `close_door.mp3` | Door left open for 30s |
+| `locked.mp3` | Door closes with parcel — auto-locked |
+| `unlocked.mp3` | Relay opens (remote command) |
+| `access_granted.mp3` | Correct keypad PIN entered |
+| `invalid_pin.mp3` | Wrong PIN entered |
+| `parcel_removed.mp3` | Parcel removed from box |
+
+Generate audio files: `python generate_audio.py`
+
+---
+
+### Power Rails — Use Breadboard
+
+ESP32 has 1× 5V and 2× GND pins. Use a breadboard power rail to distribute:
+
+```
+ESP32 5V  ──► breadboard (+) rail ──► Relay VCC
+                                  ──► MAX98357A VIN
+
+ESP32 GND ──► breadboard (–) rail ──► Relay GND
+                                  ──► MAX98357A GND
+                                  ──► HX711 GND
+                                  ──► Microswitch NO
+                                  ──► 12V supply (–)  ← shared ground
+```
+
+---
+
+### Complete Pin Assignment Table
+
+| GPIO | Component | Signal | Status |
+|------|-----------|--------|--------|
+| 2 | Onboard LED | Status indicator | Active |
+| 4 | Keypad | Row 2 | Active |
+| 5 | Keypad | Row 3 | Active |
+| 13 | Microswitch | Door open/close | Active |
+| 14 | MAX98357A | LRC (I2S) | Active |
+| 15 | Keypad | Row 1 | Active |
+| 18 | Keypad | Row 4 | Active |
+| 19 | Keypad | Col 1 | Active |
+| 21 | Keypad | Col 2 | Active |
+| 22 | Keypad | Col 3 | Active |
+| 23 | Keypad | Col 4 | Active |
+| 25 | MAX98357A | DIN (I2S) | Active |
+| 26 | Relay | Solenoid lock | Active — wired |
+| 27 | MAX98357A | BCLK (I2S) | Active |
+| 32 | HX711 | DOUT | Simulated |
+| 33 | HX711 | SCK | Simulated |
 
 ---
 

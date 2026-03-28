@@ -16,12 +16,15 @@ This firmware turns an ESP32 into a smart controller for a **courier delivery bo
 - MQTT over TLS (port 8883) with CA certificate validation — broker: EMQX Cloud
 - Web remote control via browser (MQTT WebSocket port 8084)
 - Solenoid lock control via relay (GPIO 26) — open/close remotely
-- HX711 load cell / weight sensor — detects if parcel is in box (EMA smoothed)
-- 4x4 matrix keypad with PIN-based LED control (PIN → relay control planned)
+- Microswitch door sensor (GPIO 13) — detects door open/close
+- Box state machine — combines weight + door → auto-lock + MQTT events + audio
+- I2S audio via MAX98357A amplifier — voice feedback ("Parcel received", "Please close door" etc.)
+- HX711 load cell / weight sensor — detects if parcel is in box (25g threshold, EMA smoothed)
+- 4x4 matrix keypad with PIN-based control (5599=ON, 9955=OFF)
 - Up to 4 relay channels (expandable to 8)
 - OTA (Over-the-Air) firmware update support
 - mDNS hostname (`esp32-<mac>.local`)
-- LittleFS for serving HTML pages from flash
+- LittleFS for serving HTML pages and audio files from flash
 
 ---
 
@@ -32,6 +35,9 @@ This firmware turns an ESP32 into a smart controller for a **courier delivery bo
 | MCU            | ESP32 DevKit V1                      | Active        |
 | Lock           | Solenoid lock (12V)                  | Wired — GPIO 26 via relay |
 | Relay Module   | Single channel relay (active-high)   | Wired — GPIO 26 |
+| Door Sensor    | Microswitch                          | Have it — GPIO 13 |
+| Audio Amp      | MAX98357A I2S mono amplifier         | Have it — GPIO 27,14,25 |
+| Speaker        | 4Ω/8Ω 2–3W                          | Have it |
 | Weight Sensor  | HX711 load cell amplifier            | Simulated (`SIMULATE_WEIGHT=1`) |
 | Keypad         | 4x4 matrix keypad                    | Active        |
 | Flash Storage  | LittleFS (~960 KB)                   | Active        |
@@ -154,14 +160,21 @@ Configured in [`platformio.ini`](platformio.ini):
 - [x] Solenoid lock physically wired to Relay 1 (GPIO 26)
 - [x] All web HTML files updated with new broker address
 - [x] Web UI (`remote.html`) made responsive for mobile/tablet
-- [x] Keypad operational — PIN `5599` = LED ON, `9955` = LED OFF
+- [x] Keypad operational — PIN `5599` = LED ON, `9955` = LED OFF + audio
 - [x] OTP PINs stored in NVS (changeable via MQTT / HTTP / web UI)
-- [x] Documentation created (WIRING.md, MQTT.md, API.md, SETUP.md)
+- [x] Microswitch door sensor code (GPIO 13)
+- [x] MAX98357A I2S audio service (GPIO 27, 14, 25)
+- [x] Box state machine — weight + door → auto-lock + MQTT events + audio
+- [x] 7 MP3 audio clips generated via gTTS (`generate_audio.py`)
+- [x] ARCHITECTURE.html — visual project architecture page
+- [x] Documentation: README, WIRING, MQTT, API, SETUP, CONTEXT
 
 ### Pending
-- [ ] Set `LOCK_HW_PRESENT=1` in `platformio.ini` and rebuild/upload firmware
-- [ ] Upload updated LittleFS web files: `pio run --target uploadfs`
-- [ ] Wire real HX711 load cell (currently `SIMULATE_WEIGHT=1`)
+- [ ] Wire microswitch → GPIO 13 + GND
+- [ ] Wire MAX98357A + speaker → GPIO 27, 14, 25
+- [ ] Upload LittleFS: `pio run --target uploadfs` (close serial monitor first)
+- [ ] Test audio — press PIN 5599 → hear "Access granted"
+- [ ] Wire real HX711 load cell → set `SIMULATE_WEIGHT=0` and rebuild
 - [ ] Add keypad PIN to control the relay/lock directly (not just LED)
 - [ ] Configure Relay 2–4 pins if multi-channel relay is used
 
