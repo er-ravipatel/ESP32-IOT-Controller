@@ -55,11 +55,11 @@ namespace AudioService {
     return g_mp3 && g_mp3->isRunning();
   }
 
-  void playParcelReceived() { playFile("/audio/received.mp3"); }
-  void playCloseDoor()      { playFile("/audio/close_door.mp3"); }
-  void playDoorLocked()     { playFile("/audio/locked.mp3"); }
-  void playUnlocked()       { playFile("/audio/unlocked.mp3"); }
-  void playAccessGranted()  { playFile("/audio/access_granted.mp3"); }
-  void playInvalidPin()     { playFile("/audio/invalid_pin.mp3"); }
-  void playParcelRemoved()  { playFile("/audio/parcel_removed.mp3"); }
+  void playParcelReceived() { playFile("/audio/received.mp3"); }     // reserved for future HX711
+  void playCloseDoor()      { playFile("/audio/close_door.mp3"); }   // door left open reminder
+  void playDoorLocked()     { playFile("/audio/locked.mp3"); }       // door closed → auto-locked
+  void playUnlocked()       { playFile("/audio/unlocked.mp3"); }     // door opened
+  void playAccessGranted()  { playFile("/audio/access_granted.mp3"); } // correct keypad PIN
+  void playInvalidPin()     { playFile("/audio/invalid_pin.mp3"); }  // wrong PIN
+  void playParcelRemoved()  { playFile("/audio/parcel_removed.mp3"); } // reserved for future HX711
 }

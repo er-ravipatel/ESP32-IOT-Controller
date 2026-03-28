@@ -36,7 +36,7 @@ namespace {
   char g_clientId[32] = {0};
 
   static void ensureClientIdGenerated() {
-    if (MQTT_CLIENT_ID && MQTT_CLIENT_ID[0] != '\\0') return; // user provided
+    if (MQTT_CLIENT_ID && MQTT_CLIENT_ID[0] != '\0') return; // user provided
     uint64_t mac = ESP.getEfuseMac();
     uint8_t b0 = (mac >> 40) & 0xFF;
     uint8_t b1 = (mac >> 32) & 0xFF;

@@ -116,24 +116,28 @@ namespace KeypadService {
       Serial.print(key);
     }
 
-    // Pattern actions (non-destructive): check configured OTPs and legacy ones
-    auto endsWith = [&](const String& code)->bool{
-      size_t n = code.length(); if (n == 0 || g_len < n) return false;
+    // PIN match: buffer must END with exact PIN and be exactly PIN length
+    // Buffer is cleared after every match to prevent leftover digits triggering next entry
+    auto exactMatch = [&](const String& code)->bool{
+      size_t n = code.length();
+      if (n == 0 || g_len != n) return false;  // must be exact length
       for (size_t i = 0; i < n; ++i) {
-        if (g_buf[g_len - n + i] != code[i]) return false;
+        if (g_buf[i] != code[i]) return false;
       }
       return true;
     };
     const String& onCode  = OtpConfig::onCode();
     const String& offCode = OtpConfig::offCode();
-    if (endsWith(onCode) || (g_len>=4 && g_buf[g_len-4]=='5'&&g_buf[g_len-3]=='5'&&g_buf[g_len-2]=='9'&&g_buf[g_len-1]=='9')) {
+    if (exactMatch(onCode)) {
       Portal::setLed(true);
-      AudioService::playAccessGranted();
-      Serial.println(F("  => LED ON (OTP/pattern)"));
-    } else if (endsWith(offCode) || (g_len>=4 && g_buf[g_len-4]=='9'&&g_buf[g_len-3]=='9'&&g_buf[g_len-2]=='5'&&g_buf[g_len-1]=='5')) {
+      AudioService::playUnlocked();       // "Lock opened"
+      Serial.println(F("  => LED ON"));
+      g_len = 0; g_buf[0] = '\0'; g_prevKey = 0;
+    } else if (exactMatch(offCode)) {
       Portal::setLed(false);
-      AudioService::playAccessGranted();
-      Serial.println(F("  => LED OFF (OTP/pattern)"));
+      AudioService::playDoorLocked();     // "Thank you. Door is now locked."
+      Serial.println(F("  => LED OFF"));
+      g_len = 0; g_buf[0] = '\0'; g_prevKey = 0;
     }
   }
 
