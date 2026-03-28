@@ -22,6 +22,9 @@
 #include "relays.h"
 #include "keypad_service.h"
 #include "otp_config.h"
+#include "door_sensor.h"
+#include "audio_service.h"
+#include "box_state.h"
 
 #ifndef LED_BUILTIN
 #define LED_BUILTIN 2  // Fallback for common ESP32 dev boards
@@ -97,6 +100,12 @@ void setup() {
   }
   // Start keypad (optional; safe if not connected)
   KeypadService::begin();
+  // Door sensor (microswitch on DOOR_SENSOR_PIN, default GPIO 13)
+  DoorSensor::begin();
+  // I2S audio via MAX98357A
+  AudioService::begin();
+  // Box state machine (parcel detection + auto-lock + audio + MQTT events)
+  BoxState::begin();
 
   // Try saved credentials; if none or connect fails, keep the portal up
   String ssid, pass;
@@ -181,6 +190,12 @@ void loop() {
   HxService::loop();
   // Keypad scanner
   KeypadService::loop();
+  // Door sensor debounce
+  DoorSensor::loop();
+  // Box state machine — combines door + weight + auto-lock + audio + MQTT
+  BoxState::loop();
+  // I2S audio playback driver
+  AudioService::loop();
 
   // Small idle delay to keep the loop yielding
   delay(10);

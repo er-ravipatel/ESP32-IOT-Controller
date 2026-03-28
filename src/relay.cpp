@@ -1,5 +1,6 @@
 // Minimal Relay control implementation
 #include "relay.h"
+#include "audio_service.h"
 
 namespace {
   int  g_pin = RELAY_PIN;
@@ -18,7 +19,15 @@ namespace Relay {
     writeRelay(false);
   }
 
-  void set(bool on) { g_state = on; writeRelay(on); }
+  void set(bool on) {
+    bool prev = g_state;
+    g_state = on;
+    writeRelay(on);
+    if (on != prev) {
+      if (on) AudioService::playUnlocked();
+      else    AudioService::playDoorLocked();
+    }
+  }
   bool get() { return g_state; }
   void toggle() { set(!get()); }
   int  pin() { return g_pin; }

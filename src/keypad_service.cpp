@@ -6,6 +6,7 @@
 #include "mqtt_config.h"
 #include "portal.h"
 #include "otp_config.h"
+#include "audio_service.h"
 
 // Default wiring (override via build_flags)
 #ifndef KEYPAD_ROWS
@@ -127,9 +128,11 @@ namespace KeypadService {
     const String& offCode = OtpConfig::offCode();
     if (endsWith(onCode) || (g_len>=4 && g_buf[g_len-4]=='5'&&g_buf[g_len-3]=='5'&&g_buf[g_len-2]=='9'&&g_buf[g_len-1]=='9')) {
       Portal::setLed(true);
+      AudioService::playAccessGranted();
       Serial.println(F("  => LED ON (OTP/pattern)"));
     } else if (endsWith(offCode) || (g_len>=4 && g_buf[g_len-4]=='9'&&g_buf[g_len-3]=='9'&&g_buf[g_len-2]=='5'&&g_buf[g_len-1]=='5')) {
       Portal::setLed(false);
+      AudioService::playAccessGranted();
       Serial.println(F("  => LED OFF (OTP/pattern)"));
     }
   }
