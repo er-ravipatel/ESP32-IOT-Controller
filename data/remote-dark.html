@@ -62,7 +62,7 @@
     <div class="section">
       <h2>Connection</h2>
       <div class="grid">
-        <div class="field"><label>Host</label><input id="host" placeholder="broker.emqx.io" value="broker.emqx.io"></div>
+        <div class="field"><label>Host</label><input id="host" placeholder="raa4b1c2.ala.eu-central-1.emqxsl.com" value="raa4b1c2.ala.eu-central-1.emqxsl.com"></div>
         <div class="field"><label>Port (WSS)</label><input id="port" type="number" value="8084"></div>
         <div class="field"><label>Path</label><input id="path" value="mqtt"></div>
         <div class="field"><label>Client ID</label><input id="clientId" placeholder="web-..." ></div>
@@ -143,7 +143,7 @@
     }
 
     function buildUrl() {
-      const h = host.value.trim() || 'broker.emqx.io';
+      const h = host.value.trim() || 'raa4b1c2.ala.eu-central-1.emqxsl.com';
       const p = Number(port.value) || 8084;
       const pa = (path.value.trim() || 'mqtt').replace(/^\/+/, '');
       return `wss://${h}:${p}/${pa}`;
@@ -175,7 +175,7 @@
       const raw = localStorage.getItem('mqtt-remote-settings');
       if (!raw) { showToast('No saved settings'); return; }
       const s = JSON.parse(raw);
-      host.value = s.host || 'broker.emqx.io';
+      host.value = s.host || 'raa4b1c2.ala.eu-central-1.emqxsl.com';
       port.value = s.port || '8084';
       path.value = s.path || 'mqtt';
       clientId.value = s.clientId || '';
@@ -187,7 +187,7 @@
     }
 
     function resetSettings() {
-      host.value = 'y2d012bd.ala.eu-central-1.emqxsl.com';
+      host.value = 'raa4b1c2.ala.eu-central-1.emqxsl.com';
       port.value = '8084';
       path.value = 'mqtt';
       clientId.value = 'esp32-Pune-RAVI';

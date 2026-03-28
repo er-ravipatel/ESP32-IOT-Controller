@@ -2,7 +2,7 @@
 #include "mqtt_config.h"
 
 // Broker connection
-const char* MQTT_HOST      = "y2d012bd.ala.eu-central-1.emqxsl.com"; // CHANGE if using your own broker
+const char* MQTT_HOST      = "raa4b1c2.ala.eu-central-1.emqxsl.com"; // CHANGE if using your own broker
 const uint16_t MQTT_PORT   = 8883;                // 1883 (TCP) or 8883 (TLS - not covered here)
 const char* MQTT_USER      = "ESP32-LOCK-VIK";                  // optional
 const char* MQTT_PASS      = "lkj082A%SD524";                  // optional

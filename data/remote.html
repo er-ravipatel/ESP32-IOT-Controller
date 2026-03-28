@@ -12,24 +12,43 @@
       @media (prefers-color-scheme: light){:root{--bg:#f6f8fa;--panel:#fff;--text:#24292f;--muted:#57606a;--border:#d0d7de;--shadow:0 12px 30px rgba(140,149,159,.25)}}
       *{box-sizing:border-box}
       body{margin:0;background:linear-gradient(180deg,var(--bg),rgba(0,0,0,.08));color:var(--text);font:15px/1.5 system-ui,-apple-system,Segoe UI,Roboto,Ubuntu,Cantarell,Noto Sans,Arial,sans-serif}
-      main.card{max-width:980px;margin:24px auto;background:var(--panel);border-radius:16px;box-shadow:var(--shadow);padding:18px;border:1px solid var(--border)}
-      h2{margin:0 0 6px 0}
+      main.card{max-width:980px;margin:12px auto;background:var(--panel);border-radius:16px;box-shadow:var(--shadow);padding:16px;border:1px solid var(--border)}
+      h2{margin:0 0 6px 0;font-size:clamp(1.1rem,4vw,1.5rem)}
+      h3{margin:.8rem 0 .4rem;font-size:clamp(1rem,3vw,1.2rem)}
+      h4{margin:0 0 8px 0;font-size:clamp(.9rem,2.5vw,1rem)}
       .muted{color:var(--muted)}
       .ok{color:var(--ok)} .warn{color:var(--warn)} .err{color:var(--err)}
-      .row{display:flex;gap:10px;align-items:center}
+      .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
       .section{border:1px solid var(--border);border-radius:12px;padding:12px}
       .grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
       .actions{display:flex;gap:.5rem;flex-wrap:wrap}
-      .btn{padding:.5rem .8rem;border:1px solid var(--border);border-radius:8px;background:var(--primary);color:#fff;cursor:pointer}
+      .btn{padding:.55rem 1rem;border:1px solid var(--border);border-radius:8px;background:var(--primary);color:#fff;cursor:pointer;font-size:.95rem;min-width:80px;touch-action:manipulation}
       .btn.secondary{background:#6b7280}
       .btn.disabled,.btn:disabled{opacity:.6;pointer-events:none}
-      .value{font-size:2rem;font-weight:800}
-      code{background:transparent;border:1px solid var(--border);border-radius:6px;padding:.15rem .35rem}
-      input{width:100%;padding:.55rem .6rem;border:1px solid var(--border);border-radius:10px;background:transparent;color:var(--text)}
+      .value{font-size:clamp(1.5rem,6vw,2.2rem);font-weight:800}
+      code{background:transparent;border:1px solid var(--border);border-radius:6px;padding:.15rem .35rem;font-size:.85rem;word-break:break-all}
+      input{width:100%;padding:.55rem .6rem;border:1px solid var(--border);border-radius:10px;background:transparent;color:var(--text);font-size:1rem}
       label{display:block;font-weight:600;margin:.3rem 0 .25rem}
       .settings{margin:10px 0;padding:10px;border:1px dashed var(--border);border-radius:12px}
       .settings .grid{grid-template-columns:1fr 1fr 1fr}
-      @media (max-width:900px){.grid{grid-template-columns:1fr}.settings .grid{grid-template-columns:1fr}}
+      .topbar{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin:.5rem 0 1rem 0}
+      .topbar-left{display:flex;gap:12px;align-items:center;flex-wrap:wrap;min-width:0}
+      .topbar-right{display:flex;gap:8px;flex-wrap:wrap}
+      /* Tablet */
+      @media (max-width:700px){
+        .grid{grid-template-columns:1fr}
+        .settings .grid{grid-template-columns:1fr 1fr}
+        #relaysBox{grid-template-columns:1fr 1fr !important}
+      }
+      /* Mobile */
+      @media (max-width:480px){
+        main.card{margin:0;border-radius:0;border-left:none;border-right:none;padding:12px}
+        .settings .grid{grid-template-columns:1fr}
+        #relaysBox{grid-template-columns:1fr 1fr !important}
+        .btn{flex:1;min-width:70px;padding:.6rem .5rem;font-size:.9rem}
+        .topbar-right .btn{flex:unset}
+        code{font-size:.75rem}
+      }
     </style>
     <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
   </head>
@@ -38,12 +57,12 @@
       <h2>ESP32 Remote (Standalone)</h2>
       <p class="muted">Control LED and Relay, and view HX711 readings via MQTT over WSS. Optional HTTP fallback can target your device URL (requires CORS on the device).</p>
 
-      <div class="row" style="justify-content:space-between;margin:.5rem 0 1rem 0">
-        <div class="row" style="gap:16px">
+      <div class="topbar">
+        <div class="topbar-left">
           <div>Broker: <code id="hostInfo">—</code></div>
           <div>Status: <span id="conn" class="muted">Disconnected</span></div>
         </div>
-        <div class="row" style="gap:8px">
+        <div class="topbar-right">
           <button id="btnConnect" class="btn">Connect</button>
           <button id="btnDisconnect" class="btn secondary">Disconnect</button>
           <button id="btnSettings" class="btn secondary">Settings</button>
@@ -163,7 +182,7 @@
     <script>
       const LS_KEY = 'esp32-remote-settings';
       const DEFAULTS = {
-        host: 'y2d012bd.ala.eu-central-1.emqxsl.com',
+        host: 'raa4b1c2.ala.eu-central-1.emqxsl.com',
         port: 8084,
         path: '/mqtt',
         username: 'ESP32-LOCK-VIK',
