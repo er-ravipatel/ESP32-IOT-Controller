@@ -27,10 +27,10 @@ The ESP32 is the brain — it connects to WiFi, talks to an MQTT broker over TLS
 | MCU | ESP32 DevKit V1 | — | Active |
 | Solenoid Lock | 12V, NO wiring | — | **Wired** |
 | Relay Module | Single channel, active-high | **26** | **Wired** |
-| Microswitch | Door open/close sensor | **13** | Have it — ready to wire |
-| MAX98357A | I2S mono amplifier | **27, 14, 25** | Have it — ready to wire |
-| Speaker | 4Ω/8Ω, 2–3W | via MAX98357A | Have it |
-| HX711 Load Cell | Weight sensor | DOUT=32, SCK=33 | Simulated (`SIMULATE_WEIGHT=1`) |
+| Microswitch | Door open/close sensor | **13** | **Wired** |
+| MAX98357A | I2S mono amplifier | **27, 14, 25** | **Wired** |
+| Speaker | 4Ω/8Ω, 2–3W | via MAX98357A | **Wired** — audio confirmed working |
+| HX711 Load Cell | Weight sensor | DOUT=32, SCK=33 | **Wired** (`SIMULATE_WEIGHT=0`) |
 | 4x4 Keypad | Matrix keypad | Rows: 15,4,5,18 / Cols: 19,21,22,23 | Active |
 | Onboard LED | Status indicator | **2** | Active |
 
@@ -91,7 +91,7 @@ Credentials are in `src/mqtt_config.cpp`. CA cert PEM is in `include/certs.h`.
 | Flag | Current Value | Notes |
 |------|--------------|-------|
 | `USE_MQTT_CA` | enabled | TLS CA validation on |
-| `SIMULATE_WEIGHT` | `1` | Change to `0` when real HX711 wired |
+| `SIMULATE_WEIGHT` | `0` | Real HX711 wired and active |
 | `LOCK_HW_PRESENT` | `1` | Lock physically wired on GPIO 26 |
 | `RELAY1_PIN` | `26` | Solenoid lock relay |
 | `RELAY2_PIN`–`RELAY4_PIN` | `-1` | Not configured |
@@ -162,6 +162,7 @@ Full API: see [API.md](API.md)
 | `esp32/led/state` | ← ESP32 | `{"on":true}` (retained) |
 | `esp32/hx711/weight` | ← ESP32 | `{"value":123.4,"raw":456789,"unit":"units"}` every 800ms |
 | `esp32/otp/set` | → ESP32 | `{"on":"5599","off":"9955"}` |
+| `esp32/otp/on/state` | ← ESP32 | `{"pin":"XXXX"}` (retained) — current unlock PIN, updates after each use |
 | `esp32/box/door` | ← ESP32 | `{"open":true/false}` (retained) |
 | `esp32/box/parcel` | ← ESP32 | `{"present":true,"weight":523.4}` (retained) |
 | `esp32/box/event` | ← ESP32 | `{"type":"parcel_received"}` etc. |
@@ -187,13 +188,18 @@ Full topics: see [MQTT.md](MQTT.md)
 
 | Key Sequence | Action |
 |-------------|--------|
-| `5599` | Onboard LED ON |
-| `9955` | Onboard LED OFF |
-| `##` | Clear input buffer |
+| `<onCode>` (default `5599`) | Unlock relay (LED ON) + play audio + **auto-rotate PIN** |
+| `<offCode>` (default `9955`) | Lock relay (LED OFF) + play "door locked" audio |
+| `##` | Clear input buffer (newline) |
 | `**` | Backspace one character |
 
-> Keypad does **not** yet control the relay/lock directly. This is a planned future addition.
-> PINs are stored in NVS and can be changed without reflashing.
+**PIN auto-rotation:** After the unlock PIN (`onCode`) is used, a new random 4-digit PIN (1000–9999) is generated via `esp_random()`, saved to NVS, and published to `esp32/otp/on/state` (retained). The browser receives the new PIN immediately via MQTT.
+
+**Buffer auto-clear:** If no key is pressed for 8 seconds, the buffer clears automatically. This prevents stale digits from blocking the next PIN entry (e.g. after PIN rotation).
+
+**Exact match required:** Buffer length must equal PIN length exactly — partial or accumulated strings never match.
+
+PINs stored in NVS (survive reboot). Change via MQTT `esp32/otp/set` or the remote.html Set PIN field.
 
 ---
 
@@ -221,26 +227,31 @@ All pages connect to MQTT broker via WSS (port 8084). `remote.html` is responsiv
 - [x] Solenoid lock physically wired to Relay 1 (GPIO 26)
 - [x] All HTML web files updated with correct broker address
 - [x] Web UI `remote.html` made fully responsive (mobile + tablet)
-- [x] Keypad operational (LED control via PIN 5599/9955)
-- [x] NVS-based OTP PIN storage working
-- [x] Microswitch door sensor code — `src/door_sensor.cpp`
-- [x] MAX98357A I2S audio service code — `src/audio_service.cpp`
-- [x] Box state machine — `src/box_state.cpp` (weight + door + auto-lock + MQTT events)
-- [x] Audio plays on relay open/close and correct keypad PIN
+- [x] Keypad operational — PIN controls relay/lock directly
+- [x] NVS-based OTP PIN storage with version-gated factory reset
+- [x] Microswitch door sensor **wired and active** — `src/door_sensor.cpp`
+- [x] MAX98357A I2S audio **wired and working** — `src/audio_service.cpp`
+- [x] Speaker wired — audio confirmed playing on PIN entry and door events
+- [x] Box state machine — `src/box_state.cpp` (door + auto-lock + audio + MQTT events)
+- [x] Real HX711 load cell **wired** (`SIMULATE_WEIGHT=0`)
 - [x] MP3 audio files generated — `data/audio/*.mp3` (7 clips via gTTS)
 - [x] `generate_audio.py` script — auto-installs gtts and generates all clips
+- [x] **Courier Access PIN auto-rotation** — new random PIN after each use, published via MQTT
+- [x] **PIN visible in remote.html** — live from `esp32/otp/on/state` (MQTT retained)
+- [x] **Set PIN from remote.html** — MQTT or HTTP, updates NVS immediately
+- [x] **8-second buffer auto-clear** — prevents stale digits blocking new PIN entry
+- [x] **Box Status section** in remote.html — door open/closed + last event from MQTT
+- [x] **Corrupted settings auto-detection** — bad localStorage auto-cleared on page load
+- [x] **Reset Defaults button** in Settings — clears localStorage and reloads
+- [x] **Hardcoded MQTT topic fallbacks** — LED/relay state works even with wrong saved Settings
 - [x] ARCHITECTURE.html — visual wiring and architecture page
 - [x] Documentation: README, WIRING, MQTT, API, SETUP, CONTEXT
-- [x] Git branches: `emqx-broker-migration`, `feature/audio-door-state-machine`
 
 ### Pending / Next Steps
-- [ ] **Wire microswitch** → GPIO 13 (COM) + GND (NO)
-- [ ] **Wire MAX98357A** → GPIO 27 (BCLK), 14 (LRC), 25 (DIN) + speaker
-- [ ] **Upload LittleFS** → `pio run --target uploadfs` (close serial monitor first)
-- [ ] **Test audio** → wire speaker, upload, press PIN 5599 → hear "Access granted"
-- [ ] **Wire real HX711** load cell → set `SIMULATE_WEIGHT=0` and rebuild
-- [ ] Add keypad PIN to directly control relay/lock (not just LED)
-- [ ] Configure `RELAY2_PIN`–`RELAY4_PIN` if additional relays needed
+- [ ] **Test full courier flow end-to-end** — share PIN → courier opens door → drops parcel → door closes → relay auto-locks → owner receives MQTT event
+- [ ] **Test PIN rotation** — use PIN → verify browser shows new PIN → verify old PIN rejected after 8s buffer clear
+- [ ] **Test door sensor** — open/close door → verify Box Status section updates in browser
+- [ ] Push branch to GitHub — `git push -u origin feature/audio-door-state-machine`
 
 ---
 

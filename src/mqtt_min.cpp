@@ -250,6 +250,11 @@ namespace {
       }
       publishState(true);
       publishRelayState(true);
+      // Publish current unlock PIN (retained — browser gets it immediately on connect)
+      {
+        String pinPayload = String("{\"pin\":\"") + OtpConfig::onCode() + "\"}";
+        g_mqtt.publish("esp32/otp/on/state", pinPayload.c_str(), true);
+      }
       g_nextTryDelay = 5000; // reset backoff on success
     } else {
       int rc = g_mqtt.state();

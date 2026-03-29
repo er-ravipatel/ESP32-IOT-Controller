@@ -77,6 +77,13 @@ namespace KeypadService {
   }
 
   void loop() {
+    // Auto-clear buffer after 8 seconds of inactivity so stale digits
+    // don't prevent the next PIN entry from matching (e.g. after PIN rotation)
+    if (g_len > 0 && g_lastAt && (millis() - g_lastAt) > 8000) {
+      g_len = 0; g_buf[0] = '\0'; g_prevKey = 0;
+      Serial.println(F("[Keypad] Buffer auto-cleared (8s timeout)"));
+    }
+
     char key = g_keypad.getKey();
     if (!key) return;
     g_lastKey = key; g_lastAt = millis();
@@ -133,6 +140,15 @@ namespace KeypadService {
       AudioService::playUnlocked();       // "Lock opened"
       Serial.println(F("  => LED ON"));
       g_len = 0; g_buf[0] = '\0'; g_prevKey = 0;
+      // Auto-rotate unlock PIN after each use
+      uint32_t r = esp_random() % 9000 + 1000;  // always 4 digits: 1000–9999
+      String newPin = String(r);
+      OtpConfig::setOn(newPin);
+      Serial.printf("[OTP] Unlock PIN rotated to: %s\n", newPin.c_str());
+      if (MqttMin::connected()) {
+        String pinPayload = String("{\"pin\":\"") + newPin + "\"}";
+        MqttMin::publish("esp32/otp/on/state", pinPayload.c_str(), true);
+      }
     } else if (exactMatch(offCode)) {
       Portal::setLed(false);
       AudioService::playDoorLocked();     // "Thank you. Door is now locked."
