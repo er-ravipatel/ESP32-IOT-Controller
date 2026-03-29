@@ -65,6 +65,9 @@
 | `esp32/otp/get`    | Subscribe (RX) | `{"reply":"<response-topic>"}`                      |
 | `esp32/otp/set`    | Subscribe (RX) | `{"on":"5599","off":"9955","reply":"<topic>"}`      |
 | `esp32/otp/resp/<clientId>` | Publish (TX) | `{"on":"5599","off":"9955"}` or `{"ok":true,...}` |
+| `esp32/otp/on/state` | Publish (TX) | `{"pin":"XXXX"}` — retained, current unlock PIN, updates after each use |
+| `esp32/otp/pool`   | Publish (TX)   | `{"codes":["1234",...],"count":N}` — retained, offline OTP pool |
+| `esp32/otp/pool/regen` | Subscribe (RX) | any payload — regenerates offline pool, publishes new codes |
 
 > The `reply` field is optional. If omitted, the device replies to `esp32/otp/resp/<its-client-id>`.
 

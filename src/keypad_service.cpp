@@ -2,6 +2,7 @@
 #include <Arduino.h>
 #include <Keypad.h>
 #include "relays.h"
+#include "relay.h"
 #include "mqtt_min.h"
 #include "mqtt_config.h"
 #include "portal.h"
@@ -18,7 +19,7 @@
 
 // Default pins chosen to avoid strapping pins and common peripherals
 #ifndef KEYPAD_ROW_PINS
-#define KEYPAD_ROW_PINS { 15, 04, 05, 18 }
+#define KEYPAD_ROW_PINS { 16, 17, 5, 18 }
 #endif
 #ifndef KEYPAD_COL_PINS
 #define KEYPAD_COL_PINS { 19, 21, 22, 23 }
@@ -137,8 +138,8 @@ namespace KeypadService {
     const String& offCode = OtpConfig::offCode();
     if (exactMatch(onCode)) {
       Portal::setLed(true);
-      AudioService::playUnlocked();       // "Lock opened"
-      Serial.println(F("  => LED ON"));
+      Relay::set(true);                   // unlock — relay auto-offs after 5s (audio handled in relay.cpp)
+      Serial.println(F("  => UNLOCKED (5s pulse)"));
       g_len = 0; g_buf[0] = '\0'; g_prevKey = 0;
       // Auto-rotate unlock PIN after each use
       uint32_t r = esp_random() % 9000 + 1000;  // always 4 digits: 1000–9999
@@ -152,13 +153,13 @@ namespace KeypadService {
     } else if (!MqttMin::connected() && OtpConfig::matchPool(String(g_buf))) {
       // Offline one-time code — only active when MQTT unreachable
       Portal::setLed(true);
-      AudioService::playUnlocked();
+      Relay::set(true);                   // unlock — auto-offs after 5s
       g_len = 0; g_buf[0] = '\0'; g_prevKey = 0;
       Serial.printf("[OTP] Offline unlock — pool remaining: %d\n", OtpConfig::poolCount());
     } else if (exactMatch(offCode)) {
       Portal::setLed(false);
-      AudioService::playDoorLocked();     // "Thank you. Door is now locked."
-      Serial.println(F("  => LED OFF"));
+      Relay::set(false);                  // immediate lock — cancels any pending 5s timer
+      Serial.println(F("  => LOCKED (manual)"));
       g_len = 0; g_buf[0] = '\0'; g_prevKey = 0;
     }
   }

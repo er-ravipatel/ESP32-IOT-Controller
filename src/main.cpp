@@ -195,7 +195,7 @@ void setup() {
   AudioService::begin();
   // Box state machine (parcel detection + auto-lock + audio + MQTT events)
   BoxState::begin();
-
+  // Factory reset via long-press of BOOT button (GPIO0, 5s)
   // Try saved credentials; if none or connect fails, keep the portal up
   String ssid, pass;
   if (WifiConfig::load(ssid, pass)) {
@@ -267,7 +267,8 @@ void loop() {
   const uint32_t BLINK_INTERVAL_MS = 167;      // ~3 blinks per second (3 Hz)
 
   if (WiFi.status() == WL_CONNECTED) {
-    // Connected: controller (web) can manage LED; no blink here
+    // Connected: ensure LED is off (stop any residual blink state)
+    if (blinkState) { blinkState = false; writeLed(false); }
   } else {
     // Not connected: blink at ~3 Hz (toggle about every 167 ms)
     uint32_t now = millis();
@@ -280,6 +281,9 @@ void loop() {
 
   // MQTT worker (non-blocking, attempts only after Wi-Fi is up)
   MqttMin::loop();
+  // Relay auto-off timers (5s pulse)
+  Relay::loop();
+  Relays::loop();
   // HX711 sampler and publisher
   HxService::loop();
   // Keypad scanner

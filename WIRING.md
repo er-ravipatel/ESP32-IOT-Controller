@@ -38,16 +38,20 @@ build_flags =
 
 ### 4x4 Matrix Keypad
 
-| Keypad | ESP32 GPIO |
-|--------|-----------|
-| Row 1  | 15        |
-| Row 2  | 4         |
-| Row 3  | 5         |
-| Row 4  | 18        |
-| Col 1  | 19        |
-| Col 2  | 21        |
-| Col 3  | 22        |
-| Col 4  | 23        |
+Pins are assigned as a **sequential block on the left side** of the ESP32 (GPIO16→23), so all 8 keypad wires connect to adjacent pins with no jumping around.
+
+| Keypad | ESP32 GPIO | Left-side position (top→bottom) |
+|--------|-----------|--------------------------------|
+| Row 1  | 16        | pos 6  |
+| Row 2  | 17        | pos 7  |
+| Row 3  | 5         | pos 8  |
+| Row 4  | 18        | pos 9  |
+| Col 1  | 19        | pos 10 |
+| Col 2  | 21        | pos 11 |
+| Col 3  | 22        | pos 14 (after RX/TX serial pins) |
+| Col 4  | 23        | pos 15 |
+
+> Rows and first 2 cols are fully consecutive. Col 3–4 are separated by RX0/TX0 (serial monitor pins — cannot be used).
 
 **Keymap:**
 
@@ -61,7 +65,7 @@ build_flags =
 Override pins via build flags:
 ```ini
 build_flags =
-  -DKEYPAD_ROW_PINS="{15,4,5,18}"
+  -DKEYPAD_ROW_PINS="{16,17,5,18}"
   -DKEYPAD_COL_PINS="{19,21,22,23}"
 ```
 
@@ -69,13 +73,13 @@ build_flags =
 
 ### Relay Module → Solenoid Lock (WIRED)
 
-**Relay 1 (GPIO 26) is wired and controls the solenoid lock.**
+**Relay 1 (GPIO 25) is wired and controls the solenoid lock.**
 
 #### ESP32 → Relay Module
 
 | ESP32 Pin | Relay Module Pin |
 |-----------|-----------------|
-| GPIO 26   | IN (signal)     |
+| GPIO 25   | IN (signal)     |
 | 5V        | VCC             |
 | GND       | GND             |
 
@@ -94,7 +98,7 @@ build_flags =
 
 | Relay Channel | ESP32 GPIO | Default |
 |---------------|-----------|---------|
-| Relay 1       | 26        | Wired (solenoid lock) |
+| Relay 1       | 25        | Wired (solenoid lock) |
 | Relay 2       | -1        | not set |
 | Relay 3       | -1        | not set |
 | Relay 4       | -1        | not set |
@@ -147,9 +151,9 @@ Two wiring options — set `DOOR_SENSOR_NC` in `platformio.ini` to match:
 |--------------|-----------|
 | VIN | 5V |
 | GND | GND |
-| BCLK | ESP32 GPIO 27 |
-| LRC | ESP32 GPIO 14 |
-| DIN | ESP32 GPIO 25 |
+| BCLK | ESP32 GPIO 14 |
+| LRC | ESP32 GPIO 27 |
+| DIN | ESP32 GPIO 26 |
 | GAIN | Leave floating (9dB default) |
 | SD | Leave floating (always on) |
 | SD+ | Speaker (+) |
@@ -193,24 +197,44 @@ ESP32 GND ──► breadboard (–) rail ──► Relay GND
 
 ### Complete Pin Assignment Table
 
-| GPIO | Component | Signal | Status |
-|------|-----------|--------|--------|
-| 2 | Onboard LED | Status indicator | Active |
-| 4 | Keypad | Row 2 | Active |
-| 5 | Keypad | Row 3 | Active |
-| 13 | Microswitch | Door open/close | Active |
-| 14 | MAX98357A | LRC (I2S) | Active |
-| 15 | Keypad | Row 1 | Active |
-| 18 | Keypad | Row 4 | Active |
-| 19 | Keypad | Col 1 | Active |
-| 21 | Keypad | Col 2 | Active |
-| 22 | Keypad | Col 3 | Active |
-| 23 | Keypad | Col 4 | Active |
-| 25 | MAX98357A | DIN (I2S) | Active |
-| 26 | Relay | Solenoid lock | Active — wired |
-| 27 | MAX98357A | BCLK (I2S) | Active |
-| 32 | HX711 | DOUT | Simulated |
-| 33 | HX711 | SCK | Simulated |
+Pins are grouped by device for clean sequential wiring. Each device occupies a consecutive block.
+
+**LEFT SIDE** (top → bottom, USB at top):
+
+| Physical pos | GPIO | Component | Signal |
+|-------------|------|-----------|--------|
+| 1 | 3V3 | Power | — |
+| 2 | GND | Power | — |
+| 3 | 15 | — | free |
+| 4 | 2 | Onboard LED | Status |
+| 5 | 4 | — | free |
+| 6 | **16** | **Keypad** | Row 1 |
+| 7 | **17** | **Keypad** | Row 2 |
+| 8 | **5** | **Keypad** | Row 3 |
+| 9 | **18** | **Keypad** | Row 4 |
+| 10 | **19** | **Keypad** | Col 1 |
+| 11 | **21** | **Keypad** | Col 2 |
+| 12 | 3 (RX0) | Serial | — |
+| 13 | 1 (TX0) | Serial | — |
+| 14 | **22** | **Keypad** | Col 3 |
+| 15 | **23** | **Keypad** | Col 4 |
+
+**RIGHT SIDE** (top → bottom, USB at top):
+
+| Physical pos | GPIO | Component | Signal |
+|-------------|------|-----------|--------|
+| 1 | VIN | Power (5V) | — |
+| 2 | GND | Power | — |
+| 3 | **13** | **Microswitch** | Door sensor |
+| 4 | 12 | AVOID | strapping pin |
+| 5 | **14** | **MAX98357A** | I2S BCLK |
+| 6 | **27** | **MAX98357A** | I2S LRC |
+| 7 | **26** | **MAX98357A** | I2S DIN |
+| 8 | **25** | **Relay** | Solenoid lock |
+| 9 | **33** | **HX711** | DOUT |
+| 10 | **32** | **HX711** | SCK |
+| 11–14 | 35,34,39,36 | — | input-only |
+| 15 | EN | Reset | — |
 
 ---
 

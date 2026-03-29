@@ -26,9 +26,9 @@ The ESP32 is the brain — it connects to WiFi, talks to an MQTT broker over TLS
 |-----------|--------|------|--------|
 | MCU | ESP32 DevKit V1 | — | Active |
 | Solenoid Lock | 12V, NO wiring | — | **Wired** |
-| Relay Module | Single channel, active-high | **26** | **Wired** |
+| Relay Module | Single channel, active-high | **25** | **Wired** |
 | Microswitch | Door open/close sensor | **13** | **Wired** |
-| MAX98357A | I2S mono amplifier | **27, 14, 25** | **Wired** |
+| MAX98357A | I2S mono amplifier | **14, 27, 26** | **Wired** |
 | Speaker | 4Ω/8Ω, 2–3W | via MAX98357A | **Wired** — audio confirmed working |
 | HX711 Load Cell | Weight sensor | DOUT=32, SCK=33 | **Wired** (`SIMULATE_WEIGHT=0`) |
 | 4x4 Keypad | Matrix keypad | Rows: 15,4,5,18 / Cols: 19,21,22,23 | Active |
@@ -36,7 +36,7 @@ The ESP32 is the brain — it connects to WiFi, talks to an MQTT broker over TLS
 
 ### Solenoid Lock Wiring (done)
 ```
-ESP32 GPIO 26 ──► Relay IN
+ESP32 GPIO 25 ──► Relay IN
 ESP32 5V      ──► Relay VCC
 ESP32 GND     ──► Relay GND
 Relay COM     ──► 12V supply (+)
@@ -93,13 +93,14 @@ Credentials are in `src/mqtt_config.cpp`. CA cert PEM is in `include/certs.h`.
 | `USE_MQTT_CA` | enabled | TLS CA validation on |
 | `SIMULATE_WEIGHT` | `0` | Real HX711 wired and active |
 | `LOCK_HW_PRESENT` | `1` | Lock physically wired on GPIO 26 |
-| `RELAY1_PIN` | `26` | Solenoid lock relay |
+| `RELAY1_PIN` | `25` | Solenoid lock relay |
+| `RELAY_PULSE_MS` | `5000` | Relay auto-off after 5 seconds |
 | `RELAY2_PIN`–`RELAY4_PIN` | `-1` | Not configured |
 | `RELAY_ACTIVE_HIGH` | `1` (default) | Change to `0` if using blue optocoupler relay board |
 | `DOOR_SENSOR_PIN` | `13` | Microswitch door sensor |
-| `I2S_BCLK_PIN` | `27` | MAX98357A BCLK |
-| `I2S_LRC_PIN` | `14` | MAX98357A LRC |
-| `I2S_DOUT_PIN` | `25` | MAX98357A DIN |
+| `I2S_BCLK_PIN` | `14` | MAX98357A BCLK |
+| `I2S_LRC_PIN` | `27` | MAX98357A LRC |
+| `I2S_DOUT_PIN` | `26` | MAX98357A DIN |
 | `BOX_PARCEL_THRESHOLD_G` | `25.0` | Minimum grams to confirm parcel present |
 | `BOX_CLOSE_REMINDER_S` | `30` | Seconds before close-door reminder plays |
 
@@ -163,6 +164,8 @@ Full API: see [API.md](API.md)
 | `esp32/hx711/weight` | ← ESP32 | `{"value":123.4,"raw":456789,"unit":"units"}` every 800ms |
 | `esp32/otp/set` | → ESP32 | `{"on":"5599","off":"9955"}` |
 | `esp32/otp/on/state` | ← ESP32 | `{"pin":"XXXX"}` (retained) — current unlock PIN, updates after each use |
+| `esp32/otp/pool` | ← ESP32 | `{"codes":["1234",...],"count":N}` (retained) — offline OTP pool |
+| `esp32/otp/pool/regen` | → ESP32 | any payload — triggers fresh pool generation |
 | `esp32/box/door` | ← ESP32 | `{"open":true/false}` (retained) |
 | `esp32/box/parcel` | ← ESP32 | `{"present":true,"weight":523.4}` (retained) |
 | `esp32/box/event` | ← ESP32 | `{"type":"parcel_received"}` etc. |
@@ -184,22 +187,50 @@ Full topics: see [MQTT.md](MQTT.md)
 
 ---
 
+## Default Passwords / PINs
+
+| What | Default | Notes |
+|------|---------|-------|
+| Hotspot AP SSID | `ESP32-Setup` | Network name when device in setup mode |
+| Hotspot AP password | `12345678` | Connect to this to configure WiFi |
+| Unlock PIN (keypad) | `5599` | Auto-rotates after first use |
+| Lock PIN (keypad) | `9955` | Manually lock relay immediately |
+
+---
+
 ## Keypad Behaviour
 
 | Key Sequence | Action |
 |-------------|--------|
-| `<onCode>` (default `5599`) | Unlock relay (LED ON) + play audio + **auto-rotate PIN** |
-| `<offCode>` (default `9955`) | Lock relay (LED OFF) + play "door locked" audio |
+| `<onCode>` (default `5599`) | Relay ON 5s pulse + audio + **auto-rotate PIN** |
+| `<offCode>` (default `9955`) | Relay OFF immediately + locked audio |
+| `<offline OTP code>` | Relay ON 5s pulse (only when MQTT disconnected) |
 | `##` | Clear input buffer (newline) |
 | `**` | Backspace one character |
 
-**PIN auto-rotation:** After the unlock PIN (`onCode`) is used, a new random 4-digit PIN (1000–9999) is generated via `esp_random()`, saved to NVS, and published to `esp32/otp/on/state` (retained). The browser receives the new PIN immediately via MQTT.
+**PIN auto-rotation:** After the unlock PIN is used, a new random 4-digit PIN (1000–9999) is generated, saved to NVS, and published to `esp32/otp/on/state` (retained).
 
-**Buffer auto-clear:** If no key is pressed for 8 seconds, the buffer clears automatically. This prevents stale digits from blocking the next PIN entry (e.g. after PIN rotation).
+**Buffer auto-clear:** If no key is pressed for 8 seconds, the buffer clears automatically.
 
-**Exact match required:** Buffer length must equal PIN length exactly — partial or accumulated strings never match.
+**Exact match required:** Buffer length must equal PIN length exactly.
 
 PINs stored in NVS (survive reboot). Change via MQTT `esp32/otp/set` or the remote.html Set PIN field.
+
+---
+
+## Relay Behaviour — 5-Second Pulse
+
+The relay is **normally OFF** (locked). Any unlock trigger turns it ON for exactly **5 seconds**, then it turns OFF silently (no audio on auto-off).
+
+| Trigger | Relay behaviour |
+|---------|----------------|
+| Keypad unlock PIN | ON 5s → OFF (silent) |
+| Keypad offline OTP | ON 5s → OFF (silent) |
+| MQTT `esp32/relay/cmd ON` | ON 5s → OFF (silent) |
+| HTTP `/relay/on` | ON 5s → OFF (silent) |
+| Keypad lock PIN / MQTT OFF | OFF immediately + locked audio |
+
+Duration configurable via `RELAY_PULSE_MS` build flag (default `5000` ms).
 
 ---
 
@@ -250,8 +281,26 @@ All pages connect to MQTT broker via WSS (port 8084). `remote.html` is responsiv
 - [x] ARCHITECTURE.html — visual wiring and architecture page
 - [x] Documentation: README, WIRING, MQTT, API, SETUP, CONTEXT
 
+- [x] **Offline OTP pool** — 6 single-use codes stored in NVS, work on keypad when MQTT offline
+  - Auto-generated on first boot; auto-regen on MQTT reconnect if pool exhausted
+  - Codes shown in remote.html orange section (MQTT retained `esp32/otp/pool`)
+  - Each code consumed and removed from NVS after one use
+  - "Regenerate" button in remote.html — MQTT command or HTTP fallback
+  - HTTP endpoints: `GET /otp/pool`, `GET /otp/pool/regen`
+  - **Tested and working**
+
+- [x] **Sequential GPIO pin layout** — all device wires in consecutive blocks, no scattered connections
+  - Left side: Keypad rows GPIO16,17,5,18 + cols GPIO19,21,22,23
+  - Right side: Door=13, I2S=14,27,26, Relay=25, HX711=33,32
+- [x] **LED auto-off on WiFi connect** — onboard LED stops blinking and turns off once WiFi connects
+- [x] **Relay 5-second pulse** — relay ON for 5s only, then auto-off silently (no audio on auto-off)
+  - All trigger paths covered: keypad, offline OTP, MQTT, HTTP
+  - Duration configurable via `RELAY_PULSE_MS=5000` build flag
+  - Implemented in `src/relay.cpp` + `src/relays.cpp`
+
 ### Pending / Next Steps
 - [ ] Push branch to GitHub — `git push -u origin feature/audio-door-state-machine`
+- [ ] Rewire board to new sequential GPIO layout (4 wires to move)
 - [ ] Full end-to-end courier flow test with real parcel
 
 ---

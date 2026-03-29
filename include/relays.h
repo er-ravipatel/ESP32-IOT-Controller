@@ -25,6 +25,7 @@ namespace Relays {
   // Initialize multiple relays. Pass an array of pins; entries < 0 are ignored.
   // All channels use the same polarity (activeHigh) which matches common 4-channel boards.
   void begin(const int* pins, size_t n, bool activeHigh = (RELAY_ACTIVE_HIGH != 0));
+  void loop();   // call from main loop — handles 5s auto-off per channel
 
   // Number of configured channels (pins >= 0 passed to begin)
   size_t count();

@@ -15,6 +15,7 @@ namespace Relay {
   #endif
 
   void begin(int pin = RELAY_PIN, bool activeHigh = (RELAY_ACTIVE_HIGH != 0));
+  void loop();   // call from main loop — handles 5s auto-off
   void set(bool on);
   bool get();
   void toggle();

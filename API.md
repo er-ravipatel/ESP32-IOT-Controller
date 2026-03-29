@@ -150,6 +150,8 @@ ssid=MyNetwork&pass=mypassword
 |--------|---------------------|--------------------------|
 | GET    | `/otp/get`          | Get current ON/OFF PINs  |
 | GET    | `/otp/set?on=5599&off=9955` | Update PINs    |
+| GET    | `/otp/pool`         | Get offline OTP pool (all codes + count) |
+| GET    | `/otp/pool/regen`   | Regenerate offline pool (new 6 codes)    |
 
 ### `GET /otp/get` Response
 ```json
@@ -159,6 +161,16 @@ ssid=MyNetwork&pass=mypassword
 ### `GET /otp/set?on=1234&off=4321` Response
 ```json
 {"ok": true, "on": "1234", "off": "4321"}
+```
+
+### `GET /otp/pool` Response
+```json
+{"codes": ["1234", "5678", "2345", "6789", "3456", "7890"], "count": 6}
+```
+
+### `GET /otp/pool/regen` Response
+```json
+{"codes": ["4521", "7832", "1094", "6623", "9017", "3348"], "count": 6}
 ```
 
 ---
