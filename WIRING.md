@@ -117,14 +117,23 @@ To enable Relay 2–4, add to `build_flags` in `platformio.ini`:
 
 **Detects door open/close. Used by box state machine.**
 
+Two wiring options — set `DOOR_SENSOR_NC` in `platformio.ini` to match:
+
+**Option A — NO wiring** (`-DDOOR_SENSOR_NC=0`, default):
 | Microswitch Pin | Connect To |
 |----------------|-----------|
 | COM | ESP32 GPIO 13 |
-| NO | GND |
-| NC | Leave empty |
+| NO  | GND |
+| NC  | Leave empty |
 
-> Door **CLOSED** = switch pressed = GPIO LOW
-> Door **OPEN** = switch free = GPIO HIGH
+**Option B — NC wiring** (`-DDOOR_SENSOR_NC=1`, current):
+| Microswitch Pin | Connect To |
+|----------------|-----------|
+| COM | ESP32 GPIO 13 |
+| NC  | GND |
+| NO  | Leave empty |
+
+> Both options: door **CLOSED** = switch pressed = reads CLOSED. Logic is automatically inverted by firmware.
 > Uses `INPUT_PULLUP` — no external resistor needed.
 > Mount switch body on door frame, lever arm gets pressed when door closes.
 

@@ -244,14 +244,15 @@ All pages connect to MQTT broker via WSS (port 8084). `remote.html` is responsiv
 - [x] **Corrupted settings auto-detection** — bad localStorage auto-cleared on page load
 - [x] **Reset Defaults button** in Settings — clears localStorage and reloads
 - [x] **Hardcoded MQTT topic fallbacks** — LED/relay state works even with wrong saved Settings
+- [x] **Microswitch NC wiring support** — `DOOR_SENSOR_NC=1` flag inverts logic for NC terminal wiring
+- [x] **Door sensor diagnostic logging** — serial prints raw GPIO state and debounced events
+- [x] **All hardware tested on local device** — keypad, relay/lock, audio, door sensor, HX711, MQTT, remote.html
 - [x] ARCHITECTURE.html — visual wiring and architecture page
 - [x] Documentation: README, WIRING, MQTT, API, SETUP, CONTEXT
 
 ### Pending / Next Steps
-- [ ] **Test full courier flow end-to-end** — share PIN → courier opens door → drops parcel → door closes → relay auto-locks → owner receives MQTT event
-- [ ] **Test PIN rotation** — use PIN → verify browser shows new PIN → verify old PIN rejected after 8s buffer clear
-- [ ] **Test door sensor** — open/close door → verify Box Status section updates in browser
 - [ ] Push branch to GitHub — `git push -u origin feature/audio-door-state-machine`
+- [ ] Full end-to-end courier flow test with real parcel
 
 ---
 
