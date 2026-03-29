@@ -162,6 +162,15 @@
         <div id="pinNote" class="muted" style="margin-top:6px;font-size:.9rem;min-height:1.2em"></div>
       </div>
 
+      <div class="section" id="offlineOtpSection" style="margin:12px 0;border-color:#e67e22">
+        <div class="row" style="justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px">
+          <h4 style="margin:0;color:#e67e22">Offline OTP Codes <span class="muted" style="font-size:.8rem;font-weight:normal;color:inherit">— single-use, work without internet</span></h4>
+          <button id="btnPoolRegen" class="btn secondary">Regenerate</button>
+        </div>
+        <div id="poolGrid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(90px,1fr));gap:8px;margin:10px 0"></div>
+        <div id="poolNote" class="muted" style="font-size:.9rem;min-height:1.2em">Loading…</div>
+      </div>
+
       <h3>Controls & Live Status</h3>
       <div class="grid">
         <div class="section">
@@ -208,6 +217,7 @@
 
     <script>
       const LS_KEY = 'esp32-remote-settings';
+      const LS_POOL_KEY = 'esp32-offline-otp-pool-cache';
       const DEFAULTS = {
         host: 'raa4b1c2.ala.eu-central-1.emqxsl.com',
         port: 8084,
@@ -245,6 +255,26 @@
         } catch(_){ return {...DEFAULTS}; }
       }
       function saveSettings(cfg){ localStorage.setItem(LS_KEY, JSON.stringify(cfg)); }
+      function loadPoolCache(){
+        try{
+          const raw = localStorage.getItem(LS_POOL_KEY);
+          if(!raw) return null;
+          const j = JSON.parse(raw);
+          if(!j || !Array.isArray(j.codes)) return null;
+          return j;
+        }catch(_){ return null; }
+      }
+      function savePoolCache(data){
+        try{
+          const codes = Array.isArray(data && data.codes) ? data.codes.filter(v=>typeof v === 'string' && v.length) : [];
+          const payload = {
+            codes,
+            count: typeof data?.count === 'number' ? data.count : codes.length,
+            updatedAt: Date.now()
+          };
+          localStorage.setItem(LS_POOL_KEY, JSON.stringify(payload));
+        }catch(_){}
+      }
       function $(id){ return document.getElementById(id); }
 
       // UI refs
@@ -258,6 +288,71 @@
       function updatePinDisplay(pin){
         if(pinDisplay) pinDisplay.textContent = pin||'----';
         if(pinNote) pinNote.textContent = 'Updated '+new Date().toLocaleTimeString();
+      }
+      function updatePoolDisplay(data){
+        // data = {codes:[...], count:N}
+        const grid = $('poolGrid'), note = $('poolNote');
+        if(!grid) return;
+        grid.innerHTML = '';
+        const codes = Array.isArray(data.codes) ? data.codes : [];
+        if(Array.isArray(data.codes)) savePoolCache(data);
+        if(codes.length === 0){
+          note.textContent = 'All codes used — regenerate while online.';
+          return;
+        }
+        codes.forEach((c,i)=>{
+          const box = document.createElement('div');
+          box.style.cssText = 'background:var(--card);border:1px solid #e67e22;border-radius:8px;padding:8px;text-align:center;cursor:pointer;font-family:monospace;font-size:1.1rem;letter-spacing:.1em;position:relative';
+          box.title = 'Click to copy';
+          box.textContent = c;
+          const badge = document.createElement('span');
+          badge.style.cssText = 'position:absolute;top:2px;right:4px;font-size:.65rem;opacity:.5';
+          badge.textContent = '#'+(i+1);
+          box.appendChild(badge);
+          box.onclick = ()=>{ navigator.clipboard.writeText(c).then(()=>{ box.style.background='#27ae60'; setTimeout(()=>{ box.style.background=''; },800); }).catch(()=>{}); };
+          grid.appendChild(box);
+        });
+        note.textContent = codes.length + ' code' + (codes.length!==1?'s':'') + ' remaining — tap to copy. Updated '+new Date().toLocaleTimeString();
+      }
+      async function refreshPoolHTTP(noteText){
+        const note = $('poolNote');
+        if (!CFG.httpBase) return false;
+        try{
+          const j = await httpJSON('/otp/pool', 3000);
+          if (j) {
+            updatePoolDisplay(j);
+            if (noteText && note) note.textContent = noteText;
+            return true;
+          }
+        }catch(_){}
+        return false;
+      }
+      let poolRefreshTimer = 0;
+      function schedulePoolRefresh(delayMs, noteText){
+        if (poolRefreshTimer) clearTimeout(poolRefreshTimer);
+        poolRefreshTimer = setTimeout(()=>{ refreshPoolHTTP(noteText); poolRefreshTimer = 0; }, delayMs);
+      }
+      function showCachedPool(){
+        const cached = loadPoolCache();
+        const note = $('poolNote');
+        if(!cached || !Array.isArray(cached.codes) || cached.codes.length === 0) return false;
+        updatePoolDisplay(cached);
+        if(note){
+          const when = cached.updatedAt ? new Date(cached.updatedAt).toLocaleString() : 'earlier';
+          note.textContent = cached.codes.length + ' cached code' + (cached.codes.length!==1?'s':'') + ' shown from this browser. Last synced ' + when + '.';
+        }
+        return true;
+      }
+      function payloadToText(payload){
+        if (typeof payload === 'string') return payload;
+        if (payload == null) return '';
+        if (typeof TextDecoder !== 'undefined') {
+          try { return new TextDecoder().decode(payload); } catch(_) {}
+        }
+        if (payload.toString) {
+          try { return payload.toString(); } catch(_) {}
+        }
+        try { return String(payload); } catch(_) { return ''; }
       }
 
       const ledLive=$('ledLive'), ledInfo=$('ledInfo');
@@ -378,6 +473,30 @@
         else{ if(pinNote)pinNote.textContent='Connect MQTT or set Device HTTP Base'; }
       };
 
+      // Offline OTP pool handlers
+      $('btnPoolRegen').onclick = async ()=>{
+        const note = $('poolNote');
+        if(mqttConnected && client){
+          showCachedPool();
+          client.publish('esp32/otp/pool/regen', '1');
+          if(note) note.textContent = CFG.httpBase
+            ? 'Regeneration requested (MQTT)… refreshing from MQTT/HTTP.'
+            : 'Regeneration requested (MQTT)… waiting for pool update.';
+          if (CFG.httpBase) schedulePoolRefresh(1200, 'Pool refreshed from device over HTTP.');
+        } else if(CFG.httpBase){
+          try{
+            const j = await httpJSON('/otp/pool/regen', 3000);
+            if(j){
+              updatePoolDisplay(j);
+              if(note) note.textContent = 'Pool regenerated and refreshed from device.';
+            }
+            else if(note) note.textContent = 'Regen failed';
+          }catch(e){ if(note) note.textContent = 'Regen error'; }
+        } else {
+          if(note) note.textContent = 'Connect MQTT or set Device HTTP Base to regenerate';
+        }
+      };
+
       // Actions
       async function doLed(cmd){
         ledInfo.textContent = 'Working…';
@@ -451,6 +570,7 @@
         client = mqtt.connect(url, options);
         client.on('connect', ()=>{
           mqttConnected = true; connEl.textContent = 'Connected'; connEl.className = 'ok';
+          showCachedPool();
           client.subscribe([CFG.ledState, CFG.hxTopic]);
           for (let i=1;i<=CFG.relayCount;i++) client.subscribe(relayStateTopicFor(i));
           // Hardcoded fallbacks — work even if Settings topics were customised
@@ -462,15 +582,17 @@
           // OTP replies and PIN state
           client.subscribe(otpReplyTopic());
           client.subscribe('esp32/otp/on/state');
+          client.subscribe('esp32/otp/pool');
+          setTimeout(()=>{ refreshPoolHTTP('Pool refreshed from device over HTTP.'); }, 800);
         });
         client.on('reconnect', ()=>{ connEl.textContent = 'Reconnecting…'; connEl.className = 'warn'; });
-        client.on('offline',  ()=>{ connEl.textContent = 'Offline'; connEl.className = 'warn'; });
-        client.on('close',    ()=>{ mqttConnected = false; connEl.textContent = 'Disconnected'; connEl.className = 'err'; });
-        client.on('end',      ()=>{ mqttConnected = false; connEl.textContent = 'Ended'; connEl.className = 'err'; });
-        client.on('error', (e)=>{ mqttConnected = false; connEl.textContent = 'Error'; connEl.className = 'err'; console.error('MQTT error:', e); });
+        client.on('offline',  ()=>{ connEl.textContent = 'Offline'; connEl.className = 'warn'; showCachedPool(); });
+        client.on('close',    ()=>{ mqttConnected = false; connEl.textContent = 'Disconnected'; connEl.className = 'err'; showCachedPool(); });
+        client.on('end',      ()=>{ mqttConnected = false; connEl.textContent = 'Ended'; connEl.className = 'err'; showCachedPool(); });
+        client.on('error', (e)=>{ mqttConnected = false; connEl.textContent = 'Error'; connEl.className = 'err'; console.error('MQTT error:', e); showCachedPool(); });
         client.on('message', (topic, payload)=>{
           try{
-            const s = String(payload);
+            const s = payloadToText(payload);
             if (topic === CFG.ledState || topic === 'esp32/led/state') {
               const j = JSON.parse(s); const on = !!j.on; $('ledLive').textContent = on?'ON':'OFF'; $('ledLive').className = on?'ok':'warn';
             } else if (topic === CFG.hxTopic) {
@@ -482,6 +604,15 @@
               else { lastHxAt = Date.now(); $('hxAge').textContent = '0 ms'; }
             } else if (topic === 'esp32/otp/on/state') {
               try{ const j=JSON.parse(s); if(typeof j.pin==='string'){ updatePinDisplay(j.pin); s_otpOn.value=j.pin; } }catch(_){}
+            } else if (topic === 'esp32/otp/pool') {
+              try{
+                const j = JSON.parse(s);
+                updatePoolDisplay(j);
+              }catch(e){
+                console.error('OTP pool parse failed:', s, e);
+                const note = $('poolNote');
+                if (note) note.textContent = 'Pool received but could not be decoded';
+              }
             } else if (topic === otpReplyTopic()) {
               try{
                 const j = JSON.parse(s);
@@ -512,6 +643,9 @@
       // Init
       applySettingsToUI();
       renderRelays();
+      showCachedPool();
+      // Load offline pool via HTTP on startup (fallback if MQTT not yet connected)
+      if(CFG.httpBase){ httpJSON('/otp/pool',3000).then(j=>{ if(j) updatePoolDisplay(j); }).catch(()=>{}); }
       setInterval(()=>{ if (lastHxAt) $('hxAge').textContent = (Date.now()-lastHxAt) + ' ms'; }, 500);
       // Keypad polling (HTTP)
       async function keyRefresh(){

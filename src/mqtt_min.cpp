@@ -121,6 +121,11 @@ namespace {
       else if (u == "TOGGLE" || u == "T") { Relay::toggle(); Serial.println(F("Relay[1]: TOGGLE (via MQTT)")); }
       else { Serial.println(F("MQTT: unknown RELAY command")); }
       publishRelayState(true);
+    } else if (t == "esp32/otp/pool/regen") {
+      OtpConfig::generatePool();
+      // Publish fresh pool (retained)
+      g_mqtt.publish("esp32/otp/pool", OtpConfig::poolJson().c_str(), true);
+      Serial.println(F("MQTT: offline pool regenerated and published"));
     } else if (t == MQTT_TOPIC_OTP_GET || t == MQTT_TOPIC_OTP_SET) {
       // OTP GET/SET via MQTT
       StaticJsonDocument<256> doc;
@@ -248,6 +253,8 @@ namespace {
         g_mqtt.subscribe(t.c_str());
         Serial.print(F("MQTT: subscribed to ")); Serial.println(t);
       }
+      g_mqtt.subscribe("esp32/otp/pool/regen");
+      Serial.print(F("MQTT: subscribed to esp32/otp/pool/regen"));
       publishState(true);
       publishRelayState(true);
       // Publish current unlock PIN (retained — browser gets it immediately on connect)
@@ -255,6 +262,13 @@ namespace {
         String pinPayload = String("{\"pin\":\"") + OtpConfig::onCode() + "\"}";
         g_mqtt.publish("esp32/otp/on/state", pinPayload.c_str(), true);
       }
+      // Auto-regenerate offline pool if exhausted — happens when internet comes back after all codes were used
+      if (OtpConfig::poolCount() == 0) {
+        Serial.println(F("MQTT: offline pool exhausted — auto-regenerating on reconnect"));
+        OtpConfig::generatePool();
+      }
+      // Publish current offline pool (retained — browser sees all codes on connect)
+      g_mqtt.publish("esp32/otp/pool", OtpConfig::poolJson().c_str(), true);
       g_nextTryDelay = 5000; // reset backoff on success
     } else {
       int rc = g_mqtt.state();

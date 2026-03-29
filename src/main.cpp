@@ -41,11 +41,99 @@ static inline void writeLed(bool on) {
   digitalWrite(LED_BUILTIN, (on ^ !LED_ACTIVE_HIGH) ? HIGH : LOW);
 }
 
+static bool connectWiFi(const String& ssid, const String& pass, uint32_t timeoutMs = 20000);
+
+namespace {
+  bool g_manualOffline = false;
+  String g_serialLine;
+
+  void printSerialHelp() {
+    Serial.println(F("Serial commands:"));
+    Serial.println(F("  help      - show available commands"));
+    Serial.println(F("  status    - show Wi-Fi / MQTT status"));
+    Serial.println(F("  offline   - disconnect ESP32 from Wi-Fi and pause auto-reconnect"));
+    Serial.println(F("  online    - reconnect ESP32 using saved Wi-Fi credentials"));
+  }
+
+  void printNetStatus() {
+    Serial.print(F("[Status] Wi-Fi="));
+    Serial.print((WiFi.status() == WL_CONNECTED) ? F("connected") : F("disconnected"));
+    Serial.print(F(" manualOffline="));
+    Serial.print(g_manualOffline ? F("true") : F("false"));
+    Serial.print(F(" portal="));
+    Serial.print(Portal::running() ? F("on") : F("off"));
+    Serial.print(F(" mqtt="));
+    Serial.println(MqttMin::connected() ? F("connected") : F("disconnected"));
+    if (WiFi.status() == WL_CONNECTED) {
+      Serial.print(F("[Status] IP="));
+      Serial.print(WiFi.localIP());
+      Serial.print(F(" SSID="));
+      Serial.println(WiFi.SSID());
+    }
+  }
+
+  void disconnectWiFiFromSerial() {
+    g_manualOffline = true;
+    MDNS.end();
+    WiFi.disconnect(false, false);
+    delay(50);
+    if (Portal::running()) {
+      WiFi.mode(WIFI_AP);
+    } else {
+      WiFi.mode(WIFI_OFF);
+    }
+    Serial.println(F("[Serial] Wi-Fi disconnected. Auto-reconnect paused."));
+    printNetStatus();
+  }
+
+  void reconnectWiFiFromSerial() {
+    g_manualOffline = false;
+    String ssid, pass;
+    if (!WifiConfig::load(ssid, pass)) {
+      Serial.println(F("[Serial] No saved Wi-Fi credentials found."));
+      return;
+    }
+    Serial.println(F("[Serial] Reconnecting Wi-Fi..."));
+    if (connectWiFi(ssid, pass, 15000)) {
+      Serial.println(F("[Serial] Wi-Fi reconnected."));
+    } else {
+      Serial.println(F("[Serial] Wi-Fi reconnect failed."));
+    }
+    printNetStatus();
+  }
+
+  void handleSerialCommands() {
+    while (Serial.available() > 0) {
+      char c = (char)Serial.read();
+      if (c == '\r') continue;
+      if (c == '\n') {
+        g_serialLine.trim();
+        if (g_serialLine.equalsIgnoreCase("help")) {
+          printSerialHelp();
+        } else if (g_serialLine.equalsIgnoreCase("status")) {
+          printNetStatus();
+        } else if (g_serialLine.equalsIgnoreCase("offline") || g_serialLine.equalsIgnoreCase("disconnect")) {
+          disconnectWiFiFromSerial();
+        } else if (g_serialLine.equalsIgnoreCase("online") || g_serialLine.equalsIgnoreCase("reconnect")) {
+          reconnectWiFiFromSerial();
+        } else if (g_serialLine.length() > 0) {
+          Serial.print(F("[Serial] Unknown command: "));
+          Serial.println(g_serialLine);
+          printSerialHelp();
+        }
+        g_serialLine = "";
+      } else if (g_serialLine.length() < 63) {
+        g_serialLine += c;
+      }
+    }
+  }
+}
+
 // Wi‑Fi connect helper
 // Tries to connect to the given SSID/PASS and waits up to timeoutMs.
 // If the setup AP is already running, we keep it alive (AP+STA mode)
 // so users can still access the portal while STA negotiates.
-static bool connectWiFi(const String& ssid, const String& pass, uint32_t timeoutMs = 20000) {
+static bool connectWiFi(const String& ssid, const String& pass, uint32_t timeoutMs) {
   // Keep AP running if already active (AP or AP+STA)
   wifi_mode_t m = WiFi.getMode();
   if (m == WIFI_AP || m == WIFI_AP_STA) WiFi.mode(WIFI_AP_STA); else WiFi.mode(WIFI_STA);
@@ -77,6 +165,7 @@ void setup() {
   delay(50);
   Serial.println();
   Serial.println(F("ESP32 Wi-Fi + LED status"));
+  printSerialHelp();
   // Start the setup portal
   // Brings up the SoftAP + captive DNS; users can join the AP and
   // visit /setup.html to scan and save Wi‑Fi credentials.
@@ -123,6 +212,7 @@ void setup() {
 void loop() {
   static uint32_t lastAttempt = 0;
   static bool mdnsStarted = false;
+  handleSerialCommands();
   // Bring up mDNS hostname on STA once connected
   if (WiFi.status() == WL_CONNECTED && !mdnsStarted) {
     uint64_t mac = ESP.getEfuseMac();
@@ -138,9 +228,13 @@ void loop() {
       Serial.println(F("mDNS: start failed"));
     }
   }
+  if (WiFi.status() != WL_CONNECTED && mdnsStarted) {
+    MDNS.end();
+    mdnsStarted = false;
+  }
 
   // Background: reconnect every 5s if STA is down and portal is not running
-  if (WiFi.status() != WL_CONNECTED && !Portal::running()) {
+  if (!g_manualOffline && WiFi.status() != WL_CONNECTED && !Portal::running()) {
     uint32_t now = millis();
     if (now - lastAttempt > 5000) {
       Serial.println(F("Reconnecting to Wi-Fi..."));

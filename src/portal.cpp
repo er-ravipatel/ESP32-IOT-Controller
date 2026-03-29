@@ -291,6 +291,18 @@ namespace Portal {
     // OTP config endpoints (with CORS + preflight)
     server.on("/otp/get", HTTP_OPTIONS, []{ addCORS(); server.send(204, "text/plain", ""); });
     server.on("/otp/set", HTTP_OPTIONS, []{ addCORS(); server.send(204, "text/plain", ""); });
+    // Offline OTP pool endpoints
+    server.on("/otp/pool", HTTP_GET, []{
+      addCORS();
+      server.send(200, "application/json", OtpConfig::poolJson());
+    });
+    server.on("/otp/pool/regen", HTTP_GET, []{
+      OtpConfig::generatePool();
+      addCORS();
+      server.send(200, "application/json", OtpConfig::poolJson());
+    });
+    server.on("/otp/pool", HTTP_OPTIONS, []{ addCORS(); server.send(204, "text/plain", ""); });
+    server.on("/otp/pool/regen", HTTP_OPTIONS, []{ addCORS(); server.send(204, "text/plain", ""); });
     server.onNotFound([]{
       String path = server.uri();
       if (!serveFile(path)) handleRoot();

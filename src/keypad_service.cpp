@@ -149,6 +149,12 @@ namespace KeypadService {
         String pinPayload = String("{\"pin\":\"") + newPin + "\"}";
         MqttMin::publish("esp32/otp/on/state", pinPayload.c_str(), true);
       }
+    } else if (!MqttMin::connected() && OtpConfig::matchPool(String(g_buf))) {
+      // Offline one-time code — only active when MQTT unreachable
+      Portal::setLed(true);
+      AudioService::playUnlocked();
+      g_len = 0; g_buf[0] = '\0'; g_prevKey = 0;
+      Serial.printf("[OTP] Offline unlock — pool remaining: %d\n", OtpConfig::poolCount());
     } else if (exactMatch(offCode)) {
       Portal::setLed(false);
       AudioService::playDoorLocked();     // "Thank you. Door is now locked."

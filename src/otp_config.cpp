@@ -7,6 +7,19 @@ namespace {
   const char* NS = "otp";
   String g_on;  // LED ON code
   String g_off; // LED OFF code
+
+  // Offline OTP pool (RAM mirror)
+  String g_pool[OTP_POOL_SIZE];
+  int    g_poolCnt = 0;  // -1 = never initialised
+
+  // Persist current pool state to NVS (prefs must already be open)
+  void savePool(Preferences& p) {
+    p.putInt("pool_cnt", g_poolCnt);
+    for (int i = 0; i < OTP_POOL_SIZE; i++) {
+      String key = String("pl") + i;
+      p.putString(key.c_str(), (i < g_poolCnt) ? g_pool[i] : "");
+    }
+  }
 }
 
 namespace OtpConfig {
@@ -24,8 +37,23 @@ namespace OtpConfig {
     }
     g_on  = prefs.getString("on",  "5599");
     g_off = prefs.getString("off", "9955");
-    prefs.end();
-    Serial.printf("[OTP] onCode=%s offCode=%s\n", g_on.c_str(), g_off.c_str());
+
+    // Load offline pool (-1 = key absent = first run)
+    g_poolCnt = prefs.getInt("pool_cnt", -1);
+    if (g_poolCnt < 0) {
+      // First run: generate a fresh pool after prefs.end()
+      prefs.end();
+      Serial.println(F("[OTP] Pool not found — generating initial offline pool"));
+      generatePool();
+    } else {
+      for (int i = 0; i < OTP_POOL_SIZE; i++) {
+        String key = String("pl") + i;
+        g_pool[i] = (i < g_poolCnt) ? prefs.getString(key.c_str(), "") : "";
+      }
+      prefs.end();
+      Serial.printf("[OTP] onCode=%s offCode=%s pool=%d/%d remaining\n",
+                    g_on.c_str(), g_off.c_str(), g_poolCnt, OTP_POOL_SIZE);
+    }
   }
 
   const String& onCode()  { return g_on; }
@@ -42,6 +70,59 @@ namespace OtpConfig {
     bool ok = prefs.putString("off", code) >= 0;
     prefs.end();
     if (ok) g_off = code; return ok;
+  }
+
+  // ── Offline OTP pool ─────────────────────────────────────────────────────
+
+  void generatePool() {
+    g_poolCnt = OTP_POOL_SIZE;
+    for (int i = 0; i < OTP_POOL_SIZE; i++) {
+      uint32_t r = esp_random() % 9000 + 1000;  // always 4 digits 1000–9999
+      g_pool[i] = String(r);
+    }
+    if (prefs.begin(NS, /*readOnly=*/false)) {
+      savePool(prefs);
+      prefs.end();
+    }
+    Serial.printf("[OTP] Offline pool generated (%d codes)\n", g_poolCnt);
+    for (int i = 0; i < g_poolCnt; i++)
+      Serial.printf("  pool[%d] = %s\n", i, g_pool[i].c_str());
+  }
+
+  int poolCount() { return (g_poolCnt > 0) ? g_poolCnt : 0; }
+
+  String poolCode(int idx) {
+    if (idx < 0 || idx >= g_poolCnt) return "";
+    return g_pool[idx];
+  }
+
+  bool matchPool(const String& pin) {
+    for (int i = 0; i < g_poolCnt; i++) {
+      if (g_pool[i].length() > 0 && g_pool[i] == pin) {
+        Serial.printf("[OTP] Offline pool match: %s (index %d) — consumed. %d remaining.\n",
+                      pin.c_str(), i, g_poolCnt - 1);
+        // Shift remaining codes down (remove this slot)
+        for (int j = i; j < g_poolCnt - 1; j++) g_pool[j] = g_pool[j+1];
+        g_poolCnt--;
+        g_pool[g_poolCnt] = "";
+        // Persist
+        if (prefs.begin(NS, /*readOnly=*/false)) { savePool(prefs); prefs.end(); }
+        return true;
+      }
+    }
+    return false;
+  }
+
+  String poolJson() {
+    String s = "{\"codes\":[";
+    for (int i = 0; i < g_poolCnt; i++) {
+      if (i) s += ',';
+      s += '"'; s += g_pool[i]; s += '"';
+    }
+    s += "],\"count\":";
+    s += g_poolCnt;
+    s += '}';
+    return s;
   }
 }
 
