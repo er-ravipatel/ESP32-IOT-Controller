@@ -1,5 +1,6 @@
 // Multiple Relay control implementation
 #include "relays.h"
+#include "mqtt_min.h"
 #include <Arduino.h>
 
 #ifndef RELAY_PULSE_MS
@@ -43,7 +44,11 @@ namespace Relays {
         g_onAt[i]  = 0;
         g_state[i] = false;
         writeRelay(i, false);
-        Serial.printf("[Relays] ch%u auto-off after 5s pulse (silent)\n", (unsigned)i + 1);
+        Serial.printf("[Relays] ch%u auto-off after pulse (silent)\n", (unsigned)i + 1);
+        if (MqttMin::connected()) {
+          String topic = String("esp32/relay/") + (unsigned)(i + 1) + "/state";
+          MqttMin::publish(topic.c_str(), "{\"on\":false}", true);
+        }
       }
     }
   }

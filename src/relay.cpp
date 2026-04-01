@@ -1,6 +1,7 @@
 // Minimal Relay control implementation
 #include "relay.h"
 #include "audio_service.h"
+#include "mqtt_min.h"
 #include <Arduino.h>
 
 #ifndef RELAY_PULSE_MS
@@ -45,7 +46,11 @@ namespace Relay {
       g_onAt = 0;
       g_state = false;
       writeRelay(false);
-      Serial.println(F("[Relay] Auto-off after 5s pulse"));
+      Serial.println(F("[Relay] Auto-off after pulse"));
+      if (MqttMin::connected()) {
+        MqttMin::publish("esp32/relay/state",   "{\"on\":false}", true);
+        MqttMin::publish("esp32/relay/1/state", "{\"on\":false}", true);
+      }
     }
   }
 

@@ -72,7 +72,7 @@ namespace {
 namespace KeypadService {
   void begin() {
     // Set a modest debounce time
-    g_keypad.setDebounceTime(25);
+    g_keypad.setDebounceTime(100);
     // Announce keypad capture semantics to Serial Monitor
     Serial.println(F("Keypad: capture on. Rules: '##' = newline+clear, '**' = backspace one char."));
   }
