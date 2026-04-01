@@ -31,7 +31,7 @@ The ESP32 is the brain — it connects to WiFi, talks to an MQTT broker over TLS
 | MAX98357A | I2S mono amplifier | **14, 27, 26** | **Wired** |
 | Speaker | 4Ω/8Ω, 2–3W | via MAX98357A | **Wired** — audio confirmed working |
 | HX711 Load Cell | Weight sensor | DOUT=32, SCK=33 | **Wired** (`SIMULATE_WEIGHT=0`) |
-| 4x4 Keypad | Matrix keypad | Rows: 15,4,5,18 / Cols: 19,21,22,23 | Active |
+| 4x4 Keypad | Matrix keypad | Rows: 16,5,17,18 / Cols: 19,21,22,23 | Active |
 | Onboard LED | Status indicator | **2** | Active |
 
 ### Solenoid Lock Wiring (done)
@@ -94,7 +94,7 @@ Credentials are in `src/mqtt_config.cpp`. CA cert PEM is in `include/certs.h`.
 | `SIMULATE_WEIGHT` | `0` | Real HX711 wired and active |
 | `LOCK_HW_PRESENT` | `1` | Lock physically wired on GPIO 26 |
 | `RELAY1_PIN` | `25` | Solenoid lock relay |
-| `RELAY_PULSE_MS` | `5000` | Relay auto-off after 5 seconds |
+| `RELAY_PULSE_MS` | `1000` | Relay auto-off after 1 second |
 | `RELAY2_PIN`–`RELAY4_PIN` | `-1` | Not configured |
 | `RELAY_ACTIVE_HIGH` | `1` (default) | Change to `0` if using blue optocoupler relay board |
 | `DOOR_SENSOR_PIN` | `13` | Microswitch door sensor |
@@ -220,7 +220,7 @@ PINs stored in NVS (survive reboot). Change via MQTT `esp32/otp/set` or the remo
 
 ## Relay Behaviour — 5-Second Pulse
 
-The relay is **normally OFF** (locked). Any unlock trigger turns it ON for exactly **5 seconds**, then it turns OFF silently (no audio on auto-off).
+The relay is **normally OFF** (locked). Any unlock trigger turns it ON for the configured pulse duration, then it turns OFF silently (no audio on auto-off). MQTT state is published on auto-off so remote.html updates automatically.
 
 | Trigger | Relay behaviour |
 |---------|----------------|
@@ -290,9 +290,13 @@ All pages connect to MQTT broker via WSS (port 8084). `remote.html` is responsiv
   - **Tested and working**
 
 - [x] **Sequential GPIO pin layout** — all device wires in consecutive blocks, no scattered connections
-  - Left side: Keypad rows GPIO16,17,5,18 + cols GPIO19,21,22,23
+  - Left side: Keypad rows GPIO16,5,17,18 (Row1=RX2, Row2=D5, Row3=TX2, Row4=D18) + cols GPIO19,21,22,23
   - Right side: Door=13, I2S=14,27,26, Relay=25, HX711=33,32
 - [x] **LED auto-off on WiFi connect** — onboard LED stops blinking and turns off once WiFi connects
+- [x] **Relay auto-off MQTT publish** — relay.cpp and relays.cpp publish `{"on":false}` to MQTT on auto-off so remote.html reflects correct state
+- [x] **Keypad row pin swap** — Row2=GPIO5(D5), Row3=GPIO17(TX2) — fixed 456/789 key mismatch
+- [x] **Keypad debounce increased** — 25ms → 100ms to suppress I2S noise phantom key presses
+- [x] **Relay pulse** — configurable via `RELAY_PULSE_MS` (currently 1s)
 - [x] **Relay 5-second pulse** — relay ON for 5s only, then auto-off silently (no audio on auto-off)
   - All trigger paths covered: keypad, offline OTP, MQTT, HTTP
   - Duration configurable via `RELAY_PULSE_MS=5000` build flag

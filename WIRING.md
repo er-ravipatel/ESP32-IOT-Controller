@@ -40,12 +40,12 @@ build_flags =
 
 Pins are assigned as a **sequential block on the left side** of the ESP32 (GPIO16→23), so all 8 keypad wires connect to adjacent pins with no jumping around.
 
-| Keypad | ESP32 GPIO | Left-side position (top→bottom) |
-|--------|-----------|--------------------------------|
-| Row 1  | 16        | pos 6  |
-| Row 2  | 17        | pos 7  |
-| Row 3  | 5         | pos 8  |
-| Row 4  | 18        | pos 9  |
+| Keypad | ESP32 GPIO | Board Label | Left-side position (top→bottom) |
+|--------|-----------|-------------|--------------------------------|
+| Row 1  | 16        | RX2         | pos 6  |
+| Row 2  | 5         | D5          | pos 8  |
+| Row 3  | 17        | TX2         | pos 7  |
+| Row 4  | 18        | D18         | pos 9  |
 | Col 1  | 19        | pos 10 |
 | Col 2  | 21        | pos 11 |
 | Col 3  | 22        | pos 14 (after RX/TX serial pins) |
@@ -65,7 +65,7 @@ Pins are assigned as a **sequential block on the left side** of the ESP32 (GPIO1
 Override pins via build flags:
 ```ini
 build_flags =
-  -DKEYPAD_ROW_PINS="{16,17,5,18}"
+  -DKEYPAD_ROW_PINS="{16,5,17,18}"
   -DKEYPAD_COL_PINS="{19,21,22,23}"
 ```
 
@@ -208,10 +208,10 @@ Pins are grouped by device for clean sequential wiring. Each device occupies a c
 | 3 | 15 | — | free |
 | 4 | 2 | Onboard LED | Status |
 | 5 | 4 | — | free |
-| 6 | **16** | **Keypad** | Row 1 |
-| 7 | **17** | **Keypad** | Row 2 |
-| 8 | **5** | **Keypad** | Row 3 |
-| 9 | **18** | **Keypad** | Row 4 |
+| 6 | **16** | **Keypad** | Row 1 (RX2) |
+| 7 | **17** | **Keypad** | Row 3 (TX2) |
+| 8 | **5**  | **Keypad** | Row 2 (D5)  |
+| 9 | **18** | **Keypad** | Row 4 (D18) |
 | 10 | **19** | **Keypad** | Col 1 |
 | 11 | **21** | **Keypad** | Col 2 |
 | 12 | 3 (RX0) | Serial | — |
