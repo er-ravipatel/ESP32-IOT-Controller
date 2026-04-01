@@ -82,6 +82,7 @@ namespace KeypadService {
     // don't prevent the next PIN entry from matching (e.g. after PIN rotation)
     if (g_len > 0 && g_lastAt && (millis() - g_lastAt) > 8000) {
       g_len = 0; g_buf[0] = '\0'; g_prevKey = 0;
+
       Serial.println(F("[Keypad] Buffer auto-cleared (8s timeout)"));
     }
 
@@ -98,6 +99,7 @@ namespace KeypadService {
         g_len = 0; g_buf[0] = '\0'; // clear buffer
         g_seq++;                     // mark newline event
         g_prevKey = 0;
+
       } else {
         g_prevKey = '#';
       }
@@ -122,6 +124,7 @@ namespace KeypadService {
       g_buf[g_len++] = key;
       g_buf[g_len] = '\0';
       Serial.print(key);
+
     }
 
     // PIN match: buffer must END with exact PIN and be exactly PIN length
@@ -138,8 +141,9 @@ namespace KeypadService {
     const String& offCode = OtpConfig::offCode();
     if (exactMatch(onCode)) {
       Portal::setLed(true);
-      Relay::set(true);                   // unlock — relay auto-offs after 5s (audio handled in relay.cpp)
-      Serial.println(F("  => UNLOCKED (5s pulse)"));
+      Relay::set(true);                   // unlock — relay auto-offs after pulse (audio handled in relay.cpp)
+
+      Serial.println(F("  => UNLOCKED"));
       g_len = 0; g_buf[0] = '\0'; g_prevKey = 0;
       // Auto-rotate unlock PIN after each use
       uint32_t r = esp_random() % 9000 + 1000;  // always 4 digits: 1000–9999
@@ -158,7 +162,8 @@ namespace KeypadService {
       Serial.printf("[OTP] Offline unlock — pool remaining: %d\n", OtpConfig::poolCount());
     } else if (exactMatch(offCode)) {
       Portal::setLed(false);
-      Relay::set(false);                  // immediate lock — cancels any pending 5s timer
+      Relay::set(false);                  // immediate lock — cancels any pending timer
+
       Serial.println(F("  => LOCKED (manual)"));
       g_len = 0; g_buf[0] = '\0'; g_prevKey = 0;
     }

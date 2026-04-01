@@ -47,6 +47,7 @@ namespace Relay {
       g_state = false;
       writeRelay(false);
       Serial.println(F("[Relay] Auto-off after pulse"));
+
       if (MqttMin::connected()) {
         MqttMin::publish("esp32/relay/state",   "{\"on\":false}", true);
         MqttMin::publish("esp32/relay/1/state", "{\"on\":false}", true);

@@ -123,9 +123,10 @@ namespace {
       else { Serial.println(F("MQTT: unknown RELAY command")); }
       publishRelayState(true);
     } else if (t == "esp32/otp/display") {
-      // Play OTP digits as audio
+      // Play OTP digits as audio and show on LCD
       Serial.printf("[MQTT] OTP display: %s\n", msg.c_str());
       AudioService::queueDigits(msg);
+
     } else if (t == "esp32/otp/pool/regen") {
       OtpConfig::generatePool();
       // Publish fresh pool (retained)
@@ -244,6 +245,7 @@ namespace {
                                 : g_mqtt.connect(MQTT_CLIENT_ID);
     if (ok) {
       Serial.println(F("MQTT: connected"));
+
       g_mqtt.subscribe(MQTT_TOPIC_CMD);
       Serial.print(F("MQTT: subscribed to ")); Serial.println(MQTT_TOPIC_CMD);
       g_mqtt.subscribe(MQTT_TOPIC_RELAY_CMD);
@@ -280,6 +282,7 @@ namespace {
     } else {
       int rc = g_mqtt.state();
       Serial.print(F("MQTT: connect failed, rc=")); Serial.println(rc);
+
       // Exponential-ish backoff up to 60s
       g_nextTryDelay = (g_nextTryDelay < 60000) ? (g_nextTryDelay + 5000) : 60000;
     }

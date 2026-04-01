@@ -55,6 +55,7 @@ namespace BoxState {
           g_lastReminderAt = 0;
           publishEvent("door_opened");
           AudioService::playUnlocked();
+
           Serial.println(F("[BoxState] → DOOR_OPEN"));
         }
         break;
@@ -71,6 +72,7 @@ namespace BoxState {
           }
           publishEvent("door_closed_locked");
           AudioService::playDoorLocked();
+
           Serial.println(F("[BoxState] → DOOR_CLOSED (auto-locked)"));
           break;
         }
