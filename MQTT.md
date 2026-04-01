@@ -68,6 +68,7 @@
 | `esp32/otp/on/state` | Publish (TX) | `{"pin":"XXXX"}` — retained, current unlock PIN, updates after each use |
 | `esp32/otp/pool`   | Publish (TX)   | `{"codes":["1234",...],"count":N}` — retained, offline OTP pool |
 | `esp32/otp/pool/regen` | Subscribe (RX) | any payload — regenerates offline pool, publishes new codes |
+| `esp32/otp/display` | Subscribe (RX) | digit string e.g. `"1234"` — ESP32 plays each digit via speaker |
 
 > The `reply` field is optional. If omitted, the device replies to `esp32/otp/resp/<its-client-id>`.
 

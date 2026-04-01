@@ -302,10 +302,19 @@ All pages connect to MQTT broker via WSS (port 8084). `remote.html` is responsiv
   - Duration configurable via `RELAY_PULSE_MS=5000` build flag
   - Implemented in `src/relay.cpp` + `src/relays.cpp`
 
+- [x] **OTP audio display** — type digits in remote.html → ESP32 plays each digit via speaker
+  - `AudioService::queueDigits()` — plays digits 0–9 sequentially, one after another
+  - MQTT topic `esp32/otp/display` — ESP32 subscribes and plays on receive
+  - Digit audio files `0.mp3`–`9.mp3` generated via gTTS and stored in LittleFS
+  - remote.html OTP Display button publishes digits (numbers only) via MQTT
+- [x] **Open Door / Close Door buttons** in remote.html — parallel to Courier Access PIN section
+  - Uses MQTT `esp32/relay/1/cmd` ON/OFF with HTTP fallback
+- [x] **Relay auto-off MQTT state publish** — remote.html reflects OFF state after pulse
+
 ### Pending / Next Steps
-- [ ] Push branch to GitHub — `git push -u origin feature/audio-door-state-machine`
 - [ ] Rewire board to new sequential GPIO layout (4 wires to move)
 - [ ] Full end-to-end courier flow test with real parcel
+- [ ] LCD display integration (on hold — planned for future branch)
 
 ---
 

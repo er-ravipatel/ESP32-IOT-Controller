@@ -31,4 +31,6 @@ namespace AudioService {
   void playParcelRemoved();    // "Parcel removed"
 
   bool isBusy();               // true while audio is playing
+
+  void queueDigits(const String& digits);  // queue digits 0-9 to play sequentially
 }

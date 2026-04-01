@@ -34,6 +34,9 @@ clips = {
     "access_granted.mp3":  "Access granted.",
     "invalid_pin.mp3":     "Invalid PIN. Please try again.",
     "parcel_removed.mp3":  "Parcel removed.",
+    # Digits for OTP audio playback
+    "0.mp3": "0", "1.mp3": "1", "2.mp3": "2", "3.mp3": "3", "4.mp3": "4",
+    "5.mp3": "5", "6.mp3": "6", "7.mp3": "7", "8.mp3": "8", "9.mp3": "9",
 }
 
 for filename, text in clips.items():

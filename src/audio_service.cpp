@@ -11,6 +11,11 @@ namespace {
   AudioOutputI2S*         g_out   = nullptr;
   bool                    g_inited = false;
 
+  // Digit queue for sequential OTP playback
+  char     g_digitQueue[32] = {0};
+  size_t   g_digitHead = 0;
+  size_t   g_digitLen  = 0;
+
   void playFile(const char* path) {
     if (!g_inited) return;
     // Stop any currently playing audio
@@ -49,10 +54,32 @@ namespace AudioService {
         if (g_file) { delete g_file; g_file = nullptr; }
       }
     }
+    // Play next queued digit when current playback finishes
+    if (g_digitLen > 0 && !(g_mp3 && g_mp3->isRunning())) {
+      char d = g_digitQueue[g_digitHead];
+      g_digitHead = (g_digitHead + 1) % sizeof(g_digitQueue);
+      g_digitLen--;
+      if (d >= '0' && d <= '9') {
+        char path[16];
+        snprintf(path, sizeof(path), "/audio/%c.mp3", d);
+        playFile(path);
+      }
+    }
   }
 
   bool isBusy() {
     return g_mp3 && g_mp3->isRunning();
+  }
+
+  void queueDigits(const String& digits) {
+    g_digitHead = 0; g_digitLen = 0;  // clear any existing queue
+    for (size_t i = 0; i < digits.length() && g_digitLen < sizeof(g_digitQueue); i++) {
+      char c = digits[i];
+      if (c >= '0' && c <= '9') {
+        g_digitQueue[g_digitLen++] = c;
+      }
+    }
+    Serial.printf("[Audio] OTP digit queue: %s (%u digits)\n", digits.c_str(), (unsigned)g_digitLen);
   }
 
   void playParcelReceived() { playFile("/audio/received.mp3"); }     // reserved for future HX711

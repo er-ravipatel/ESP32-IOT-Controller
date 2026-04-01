@@ -9,6 +9,7 @@
 #include "relay.h"
 #include "relays.h"
 #include "otp_config.h"
+#include "audio_service.h"
 #include <ArduinoJson.h>
 
 #ifndef LED_BUILTIN
@@ -121,6 +122,10 @@ namespace {
       else if (u == "TOGGLE" || u == "T") { Relay::toggle(); Serial.println(F("Relay[1]: TOGGLE (via MQTT)")); }
       else { Serial.println(F("MQTT: unknown RELAY command")); }
       publishRelayState(true);
+    } else if (t == "esp32/otp/display") {
+      // Play OTP digits as audio
+      Serial.printf("[MQTT] OTP display: %s\n", msg.c_str());
+      AudioService::queueDigits(msg);
     } else if (t == "esp32/otp/pool/regen") {
       OtpConfig::generatePool();
       // Publish fresh pool (retained)
@@ -254,6 +259,8 @@ namespace {
         Serial.print(F("MQTT: subscribed to ")); Serial.println(t);
       }
       g_mqtt.subscribe("esp32/otp/pool/regen");
+      g_mqtt.subscribe("esp32/otp/display");
+      Serial.println(F("MQTT: subscribed to esp32/otp/display"));
       Serial.print(F("MQTT: subscribed to esp32/otp/pool/regen"));
       publishState(true);
       publishRelayState(true);
