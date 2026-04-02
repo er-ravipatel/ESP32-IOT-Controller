@@ -42,8 +42,10 @@ namespace {
   Keypad g_keypad = Keypad(makeKeymap((char*)kKeymap), (byte*)rowPins, (byte*)colPins, kRows, kCols);
 
   volatile char g_lastKey = 0;
-  volatile uint32_t g_lastAt = 0; // millis when last key arrived
-  volatile uint32_t g_seq = 0;    // increments on '##' (newline)
+  volatile uint32_t g_lastAt = 0;        // millis when last key arrived
+  volatile uint32_t g_seq = 0;           // increments on '##' (newline)
+  uint32_t g_lastProcessedAt = 0;        // global cooldown — one press at a time
+  const uint32_t KEY_COOLDOWN_MS = 200;  // min ms between any two accepted keys
   // Capture buffer for a sequence of keys
   #ifndef KEYPAD_BUF_SIZE
   #define KEYPAD_BUF_SIZE 64
@@ -72,7 +74,7 @@ namespace {
 namespace KeypadService {
   void begin() {
     // Set a modest debounce time
-    g_keypad.setDebounceTime(100);
+    g_keypad.setDebounceTime(100);  // 100ms debounce for longer wire runs; noise filtered by cooldown below
     // Announce keypad capture semantics to Serial Monitor
     Serial.println(F("Keypad: capture on. Rules: '##' = newline+clear, '**' = backspace one char."));
   }
@@ -88,7 +90,13 @@ namespace KeypadService {
 
     char key = g_keypad.getKey();
     if (!key) return;
-    g_lastKey = key; g_lastAt = millis();
+    // Global cooldown: discard any key that arrives within KEY_COOLDOWN_MS of the
+    // last accepted key — prevents phantom duplicate presses from noise/bounce.
+    uint32_t nowMs = millis();
+    if (nowMs - g_lastProcessedAt < KEY_COOLDOWN_MS) return;
+    g_lastProcessedAt = nowMs;
+
+    g_lastKey = key; g_lastAt = nowMs;
     // Simple input capture + Serial echo of all input
     // - Append every key, allow repeats
     // - '##' prints newline and clears buffer (start fresh on next line)
