@@ -1,0 +1,587 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ESP32 Courier Box — Project Architecture</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: system-ui, -apple-system, sans-serif; background: #0f172a; color: #e2e8f0; line-height: 1.5; }
+
+    header { padding: 2rem; text-align: center; border-bottom: 1px solid #1e293b; }
+    header h1 { font-size: 1.8rem; color: #38bdf8; }
+    header p { color: #94a3b8; margin-top: .4rem; font-size: .95rem; }
+
+    .section { padding: 2rem; max-width: 1200px; margin: 0 auto; }
+    h2 { font-size: 1.15rem; color: #38bdf8; margin-bottom: 1.25rem; padding-bottom: .4rem; border-bottom: 1px solid #1e293b; letter-spacing: .04em; text-transform: uppercase; }
+
+    .arch-svg, .pinout-svg { width: 100%; display: block; margin: 0 auto; }
+    .arch-svg { max-width: 960px; }
+    .pinout-svg { max-width: 980px; }
+
+    .legend { display: flex; gap: 1rem; flex-wrap: wrap; margin-top: 1.25rem; justify-content: center; }
+    .legend-item { display: flex; align-items: center; gap: .4rem; font-size: .82rem; color: #94a3b8; }
+    .legend-dot { width: 13px; height: 13px; border-radius: 50%; flex-shrink: 0; }
+
+    .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); gap: 1rem; }
+    .card { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 1rem 1.1rem; }
+    .card h3 { font-size: .95rem; margin-bottom: .6rem; display: flex; align-items: center; gap: .5rem; }
+    .card table { width: 100%; font-size: .82rem; border-collapse: collapse; margin-top: .5rem; }
+    .card td { padding: .28rem .4rem; border-bottom: 1px solid #334155; }
+    .card td:first-child { color: #94a3b8; white-space: nowrap; }
+    .card td:last-child { font-family: monospace; font-weight: 600; color: #e2e8f0; }
+
+    .badge { display: inline-block; padding: .1rem .55rem; border-radius: 20px; font-size: .72rem; font-weight: 700; letter-spacing: .04em; }
+    .badge.done    { background: #14532d; color: #86efac; }
+    .badge.pending { background: #78350f; color: #fcd34d; }
+    .badge.active  { background: #1e3a5f; color: #7dd3fc; }
+    .badge.check   { background: #3b0764; color: #d8b4fe; }
+
+    .config-table { width: 100%; border-collapse: collapse; font-size: .88rem; }
+    .config-table th { text-align: left; padding: .5rem .75rem; color: #94a3b8; font-weight: 600; border-bottom: 2px solid #334155; }
+    .config-table td { padding: .45rem .75rem; border-bottom: 1px solid #1e293b; vertical-align: middle; }
+    .config-table code { background: #0f172a; padding: .1rem .35rem; border-radius: 4px; font-size: .82rem; color: #a5f3fc; }
+
+    footer { text-align: center; padding: 2rem; color: #475569; font-size: .82rem; border-top: 1px solid #1e293b; margin-top: 1rem; }
+
+    @media (max-width: 600px) {
+      header h1 { font-size: 1.2rem; }
+      .section { padding: 1rem; }
+      .config-table th, .config-table td { padding: .35rem .5rem; font-size: .8rem; }
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <h1>📦 ESP32 Courier Delivery Box — Project Architecture</h1>
+  <p>Smart lock controller &nbsp;·&nbsp; MQTT over TLS &nbsp;·&nbsp; HX711 weight sensor &nbsp;·&nbsp; 4×4 keypad &nbsp;·&nbsp; Solenoid lock &nbsp;·&nbsp; Web UI</p>
+</header>
+
+<!-- ═══════════════ 1. SYSTEM ARCHITECTURE ═══════════════ -->
+<div class="section">
+  <h2>System Architecture</h2>
+  <svg class="arch-svg" viewBox="0 0 960 440" xmlns="http://www.w3.org/2000/svg">
+    <rect width="960" height="440" fill="#0f172a"/>
+
+    <!-- ── EMQX Cloud (top center) ── -->
+    <rect x="355" y="18" width="250" height="72" rx="10" fill="#1a1a2e" stroke="#a855f7" stroke-width="2"/>
+    <text x="480" y="42"  text-anchor="middle" fill="#a855f7" font-weight="bold" font-size="13" font-family="system-ui">EMQX Cloud Broker</text>
+    <text x="480" y="60"  text-anchor="middle" fill="#94a3b8" font-size="10" font-family="monospace">raa4b1c2.ala.eu-central-1.emqxsl.com</text>
+    <text x="480" y="76"  text-anchor="middle" fill="#64748b" font-size="10" font-family="system-ui">Port 8883 (TLS) · Port 8084 (WSS)</text>
+
+    <!-- ── Browser (top right) ── -->
+    <rect x="760" y="18" width="170" height="72" rx="10" fill="#1a1a2e" stroke="#f59e0b" stroke-width="2"/>
+    <text x="845" y="44"  text-anchor="middle" fill="#f59e0b" font-weight="bold" font-size="13" font-family="system-ui">Browser / Phone</text>
+    <text x="845" y="62"  text-anchor="middle" fill="#94a3b8" font-size="10" font-family="system-ui">remote.html</text>
+    <text x="845" y="78"  text-anchor="middle" fill="#64748b" font-size="10" font-family="system-ui">MQTT WSS :8084</text>
+
+    <!-- Browser ↔ Broker (WSS) -->
+    <line x1="760" y1="54" x2="605" y2="54" stroke="#f59e0b" stroke-width="1.5" stroke-dasharray="5,3"/>
+    <text x="680" y="48" text-anchor="middle" fill="#f59e0b" font-size="10" font-family="system-ui">WSS 8084</text>
+
+    <!-- ── ESP32 (center) ── -->
+    <rect x="355" y="160" width="250" height="140" rx="12" fill="#1e3a5f" stroke="#38bdf8" stroke-width="2.5"/>
+    <text x="480" y="190"  text-anchor="middle" fill="#38bdf8" font-weight="bold" font-size="15" font-family="system-ui">ESP32 DevKit V1</text>
+    <text x="480" y="210"  text-anchor="middle" fill="#7dd3fc" font-size="11" font-family="system-ui">WiFi · MQTT/TLS · mDNS</text>
+    <text x="480" y="228"  text-anchor="middle" fill="#7dd3fc" font-size="11" font-family="system-ui">Web Server (HTTP :80)</text>
+    <text x="480" y="246"  text-anchor="middle" fill="#7dd3fc" font-size="11" font-family="system-ui">LittleFS · NVS · OTA</text>
+    <text x="480" y="264"  text-anchor="middle" fill="#7dd3fc" font-size="11" font-family="system-ui">HX711 · Keypad · Relay</text>
+    <text x="480" y="282"  text-anchor="middle" fill="#94a3b8" font-size="10" font-family="monospace">esp32-RAVI-&lt;MAC&gt;.local</text>
+
+    <!-- ESP32 ↔ Broker (MQTT TLS) -->
+    <line x1="480" y1="160" x2="480" y2="90" stroke="#a855f7" stroke-width="2" stroke-dasharray="5,3"/>
+    <text x="496" y="132" fill="#a855f7" font-size="10" font-family="system-ui">MQTT TLS :8883</text>
+
+    <!-- ESP32 ↔ Browser (HTTP) -->
+    <line x1="605" y1="220" x2="760" y2="120" stroke="#f59e0b" stroke-width="1.5" stroke-dasharray="4,3"/>
+    <text x="700" y="195" fill="#f59e0b" font-size="10" font-family="system-ui">HTTP :80</text>
+
+    <!-- ── Solenoid Lock (top left) ── -->
+    <rect x="30" y="18" width="180" height="72" rx="10" fill="#1a1a2e" stroke="#ef4444" stroke-width="2"/>
+    <text x="120" y="44"  text-anchor="middle" fill="#ef4444" font-weight="bold" font-size="13" font-family="system-ui">Solenoid Lock</text>
+    <text x="120" y="62"  text-anchor="middle" fill="#94a3b8" font-size="10" font-family="system-ui">12V · Relay GPIO 26</text>
+    <text x="120" y="78"  text-anchor="middle" fill="#86efac" font-size="10" font-family="system-ui">✓ Wired &amp; Ready</text>
+    <!-- Lock → ESP32 -->
+    <line x1="210" y1="54" x2="355" y2="190" stroke="#ef4444" stroke-width="2"/>
+    <text x="260" y="108" fill="#ef4444" font-size="10" font-family="system-ui">GPIO 26 → Relay → Lock</text>
+
+    <!-- ── HX711 (left middle) ── -->
+    <rect x="30" y="155" width="180" height="72" rx="10" fill="#1a1a2e" stroke="#22c55e" stroke-width="2"/>
+    <text x="120" y="181"  text-anchor="middle" fill="#22c55e" font-weight="bold" font-size="13" font-family="system-ui">HX711 Sensor</text>
+    <text x="120" y="199"  text-anchor="middle" fill="#94a3b8" font-size="10" font-family="system-ui">DOUT: GPIO 32</text>
+    <text x="120" y="215"  text-anchor="middle" fill="#94a3b8" font-size="10" font-family="system-ui">SCK:  GPIO 33</text>
+    <text x="120" y="231"  text-anchor="middle" fill="#fcd34d" font-size="10" font-family="system-ui">⚠ Simulated (no HW yet)</text>
+    <!-- HX711 → ESP32 -->
+    <line x1="210" y1="205" x2="355" y2="230" stroke="#22c55e" stroke-width="1.5"/>
+
+    <!-- ── Keypad (left bottom) ── -->
+    <rect x="30" y="295" width="180" height="90" rx="10" fill="#1a1a2e" stroke="#f97316" stroke-width="2"/>
+    <text x="120" y="320"  text-anchor="middle" fill="#f97316" font-weight="bold" font-size="13" font-family="system-ui">4×4 Keypad</text>
+    <text x="120" y="338"  text-anchor="middle" fill="#94a3b8" font-size="10" font-family="system-ui">Rows: GPIO 15,4,5,18</text>
+    <text x="120" y="354"  text-anchor="middle" fill="#94a3b8" font-size="10" font-family="system-ui">Cols:  GPIO 19,21,22,23</text>
+    <text x="120" y="370"  text-anchor="middle" fill="#86efac" font-size="10" font-family="system-ui">5599=ON · 9955=OFF</text>
+    <!-- Keypad → ESP32 -->
+    <line x1="210" y1="330" x2="355" y2="275" stroke="#f97316" stroke-width="1.5"/>
+
+    <!-- ── WiFi Router (bottom center) ── -->
+    <rect x="355" y="360" width="250" height="62" rx="10" fill="#1a1a2e" stroke="#475569" stroke-width="2"/>
+    <text x="480" y="385"  text-anchor="middle" fill="#94a3b8" font-weight="bold" font-size="13" font-family="system-ui">Home WiFi Router</text>
+    <text x="480" y="404"  text-anchor="middle" fill="#64748b" font-size="10" font-family="system-ui">Credentials in NVS · First boot: AP mode</text>
+    <!-- ESP32 → WiFi -->
+    <line x1="480" y1="300" x2="480" y2="360" stroke="#475569" stroke-width="1.5" stroke-dasharray="5,3"/>
+
+    <!-- ── Onboard LED (right bottom) ── -->
+    <rect x="760" y="295" width="170" height="72" rx="10" fill="#1a1a2e" stroke="#eab308" stroke-width="2"/>
+    <text x="845" y="320"  text-anchor="middle" fill="#eab308" font-weight="bold" font-size="13" font-family="system-ui">Onboard LED</text>
+    <text x="845" y="338"  text-anchor="middle" fill="#94a3b8" font-size="10" font-family="system-ui">GPIO 2 · Status indicator</text>
+    <text x="845" y="354"  text-anchor="middle" fill="#94a3b8" font-size="10" font-family="system-ui">MQTT: esp32/led/cmd</text>
+    <text x="845" y="370"  text-anchor="middle" fill="#94a3b8" font-size="10" font-family="system-ui">PIN 5599/9955 (keypad)</text>
+    <!-- LED → ESP32 -->
+    <line x1="760" y1="320" x2="605" y2="270" stroke="#eab308" stroke-width="1.5"/>
+    <text x="690" y="302" fill="#eab308" font-size="10" font-family="system-ui">GPIO 2</text>
+  </svg>
+</div>
+
+<!-- ═══════════════ 2. PIN DIAGRAM ═══════════════ -->
+<div class="section">
+  <h2>ESP32 DevKit V1 — Pin Diagram</h2>
+  <svg class="pinout-svg" viewBox="0 0 980 550" xmlns="http://www.w3.org/2000/svg">
+    <rect width="980" height="550" fill="#0f172a"/>
+
+    <!-- Board body -->
+    <rect x="310" y="50" width="290" height="460" rx="10" fill="#1a2744" stroke="#334155" stroke-width="2"/>
+    <!-- USB connector at bottom -->
+    <rect x="385" y="490" width="140" height="22" rx="4" fill="#334155"/>
+    <text x="455" y="506" text-anchor="middle" fill="#64748b" font-size="11" font-family="system-ui">USB</text>
+    <!-- Antenna area -->
+    <rect x="360" y="52" width="190" height="28" rx="4" fill="#0f1f3d" stroke="#1e3a5f"/>
+    <text x="455" y="70" text-anchor="middle" fill="#475569" font-size="10" font-family="system-ui">WiFi / BT Antenna</text>
+    <!-- Chip -->
+    <rect x="365" y="170" width="180" height="170" rx="6" fill="#0f1f3d" stroke="#1e3a5f" stroke-width="1.5"/>
+    <text x="455" y="248" text-anchor="middle" fill="#38bdf8" font-weight="bold" font-size="14" font-family="system-ui">ESP32</text>
+    <text x="455" y="268" text-anchor="middle" fill="#475569" font-size="11" font-family="system-ui">WROOM-32</text>
+    <!-- Board label -->
+    <text x="455" y="430" text-anchor="middle" fill="#334155" font-size="10" font-family="monospace">ESP32 DevKit V1</text>
+
+    <!-- ══ LEFT SIDE PINS (board left edge x=310) ══ -->
+    <!-- lines go left to x=240, labels at x=230 -->
+
+    <!-- 3V3 -->
+    <circle cx="310" cy="95"  r="5" fill="#ef4444"/>
+    <line x1="240" y1="95"  x2="310" y2="95"  stroke="#ef4444" stroke-width="1.5"/>
+    <text x="232" y="99"  text-anchor="end" fill="#ef4444" font-size="11" font-family="monospace">3V3</text>
+
+    <!-- GND -->
+    <circle cx="310" cy="123" r="5" fill="#64748b"/>
+    <line x1="240" y1="123" x2="310" y2="123" stroke="#64748b" stroke-width="1.5"/>
+    <text x="232" y="127" text-anchor="end" fill="#64748b" font-size="11" font-family="monospace">GND</text>
+
+    <!-- GPIO15 - Keypad Row1 -->
+    <circle cx="310" cy="151" r="5" fill="#f97316"/>
+    <line x1="110" y1="151" x2="310" y2="151" stroke="#f97316" stroke-width="1.5"/>
+    <text x="102" y="155" text-anchor="end" fill="#f97316" font-size="11" font-family="monospace">GPIO15</text>
+    <text x="115" y="147" fill="#f97316" font-size="9" font-family="system-ui">Row 1</text>
+
+    <!-- GPIO2 - LED -->
+    <circle cx="310" cy="179" r="6" fill="#eab308" stroke="#fef08a" stroke-width="1.5"/>
+    <line x1="175" y1="179" x2="310" y2="179" stroke="#eab308" stroke-width="1.5"/>
+    <text x="167" y="183" text-anchor="end" fill="#eab308" font-size="11" font-family="monospace">GPIO2</text>
+    <text x="178" y="175" fill="#eab308" font-size="9" font-family="system-ui">LED</text>
+
+    <!-- GPIO4 - Keypad Row2 -->
+    <circle cx="310" cy="207" r="5" fill="#f97316"/>
+    <line x1="110" y1="207" x2="310" y2="207" stroke="#f97316" stroke-width="1.5"/>
+    <text x="102" y="211" text-anchor="end" fill="#f97316" font-size="11" font-family="monospace">GPIO4</text>
+    <text x="115" y="203" fill="#f97316" font-size="9" font-family="system-ui">Row 2</text>
+
+    <!-- GPIO5 - Keypad Row3 -->
+    <circle cx="310" cy="235" r="5" fill="#f97316"/>
+    <line x1="110" y1="235" x2="310" y2="235" stroke="#f97316" stroke-width="1.5"/>
+    <text x="102" y="239" text-anchor="end" fill="#f97316" font-size="11" font-family="monospace">GPIO5</text>
+    <text x="115" y="231" fill="#f97316" font-size="9" font-family="system-ui">Row 3</text>
+
+    <!-- GPIO18 - Keypad Row4 -->
+    <circle cx="310" cy="263" r="5" fill="#f97316"/>
+    <line x1="110" y1="263" x2="310" y2="263" stroke="#f97316" stroke-width="1.5"/>
+    <text x="102" y="267" text-anchor="end" fill="#f97316" font-size="11" font-family="monospace">GPIO18</text>
+    <text x="115" y="259" fill="#f97316" font-size="9" font-family="system-ui">Row 4</text>
+
+    <!-- GPIO19 - Keypad Col1 -->
+    <circle cx="310" cy="291" r="5" fill="#fb923c"/>
+    <line x1="110" y1="291" x2="310" y2="291" stroke="#fb923c" stroke-width="1.5"/>
+    <text x="102" y="295" text-anchor="end" fill="#fb923c" font-size="11" font-family="monospace">GPIO19</text>
+    <text x="115" y="287" fill="#fb923c" font-size="9" font-family="system-ui">Col 1</text>
+
+    <!-- GPIO21 - Keypad Col2 -->
+    <circle cx="310" cy="319" r="5" fill="#fb923c"/>
+    <line x1="110" y1="319" x2="310" y2="319" stroke="#fb923c" stroke-width="1.5"/>
+    <text x="102" y="323" text-anchor="end" fill="#fb923c" font-size="11" font-family="monospace">GPIO21</text>
+    <text x="115" y="315" fill="#fb923c" font-size="9" font-family="system-ui">Col 2</text>
+
+    <!-- GPIO22 - Keypad Col3 -->
+    <circle cx="310" cy="347" r="5" fill="#fb923c"/>
+    <line x1="110" y1="347" x2="310" y2="347" stroke="#fb923c" stroke-width="1.5"/>
+    <text x="102" y="351" text-anchor="end" fill="#fb923c" font-size="11" font-family="monospace">GPIO22</text>
+    <text x="115" y="343" fill="#fb923c" font-size="9" font-family="system-ui">Col 3</text>
+
+    <!-- GPIO23 - Keypad Col4 -->
+    <circle cx="310" cy="375" r="5" fill="#fb923c"/>
+    <line x1="110" y1="375" x2="310" y2="375" stroke="#fb923c" stroke-width="1.5"/>
+    <text x="102" y="379" text-anchor="end" fill="#fb923c" font-size="11" font-family="monospace">GPIO23</text>
+    <text x="115" y="371" fill="#fb923c" font-size="9" font-family="system-ui">Col 4</text>
+
+    <!-- GND 2 -->
+    <circle cx="310" cy="403" r="5" fill="#64748b"/>
+    <line x1="240" y1="403" x2="310" y2="403" stroke="#64748b" stroke-width="1.5"/>
+    <text x="232" y="407" text-anchor="end" fill="#64748b" font-size="11" font-family="monospace">GND</text>
+
+    <!-- TX0 -->
+    <circle cx="310" cy="431" r="5" fill="#475569"/>
+    <line x1="240" y1="431" x2="310" y2="431" stroke="#475569" stroke-width="1.5"/>
+    <text x="232" y="435" text-anchor="end" fill="#475569" font-size="11" font-family="monospace">TX0</text>
+
+    <!-- RX0 -->
+    <circle cx="310" cy="459" r="5" fill="#475569"/>
+    <line x1="240" y1="459" x2="310" y2="459" stroke="#475569" stroke-width="1.5"/>
+    <text x="232" y="463" text-anchor="end" fill="#475569" font-size="11" font-family="monospace">RX0</text>
+
+    <!-- ══ RIGHT SIDE PINS (board right edge x=600) ══ -->
+
+    <!-- EN -->
+    <circle cx="600" cy="95"  r="5" fill="#475569"/>
+    <line x1="600" y1="95"  x2="665" y2="95"  stroke="#475569" stroke-width="1.5"/>
+    <text x="673" y="99"  fill="#475569" font-size="11" font-family="monospace">EN</text>
+
+    <!-- GPIO36 VP - input only -->
+    <circle cx="600" cy="123" r="5" fill="#334155"/>
+    <line x1="600" y1="123" x2="665" y2="123" stroke="#334155" stroke-width="1.5"/>
+    <text x="673" y="127" fill="#475569" font-size="11" font-family="monospace">GPIO36 (VP)</text>
+
+    <!-- GPIO39 VN - input only -->
+    <circle cx="600" cy="151" r="5" fill="#334155"/>
+    <line x1="600" y1="151" x2="665" y2="151" stroke="#334155" stroke-width="1.5"/>
+    <text x="673" y="155" fill="#475569" font-size="11" font-family="monospace">GPIO39 (VN)</text>
+
+    <!-- GPIO34 - input only -->
+    <circle cx="600" cy="179" r="5" fill="#334155"/>
+    <line x1="600" y1="179" x2="665" y2="179" stroke="#334155" stroke-width="1.5"/>
+    <text x="673" y="183" fill="#475569" font-size="11" font-family="monospace">GPIO34</text>
+
+    <!-- GPIO35 - input only -->
+    <circle cx="600" cy="207" r="5" fill="#334155"/>
+    <line x1="600" y1="207" x2="665" y2="207" stroke="#334155" stroke-width="1.5"/>
+    <text x="673" y="211" fill="#475569" font-size="11" font-family="monospace">GPIO35</text>
+
+    <!-- GPIO32 - HX711 DOUT -->
+    <circle cx="600" cy="235" r="5" fill="#22c55e"/>
+    <line x1="600" y1="235" x2="790" y2="235" stroke="#22c55e" stroke-width="1.5"/>
+    <text x="798" y="239" fill="#22c55e" font-size="11" font-family="monospace">GPIO32</text>
+    <text x="870" y="234" fill="#22c55e" font-size="9" font-family="system-ui">HX711 DOUT</text>
+
+    <!-- GPIO33 - HX711 SCK -->
+    <circle cx="600" cy="263" r="5" fill="#22c55e"/>
+    <line x1="600" y1="263" x2="790" y2="263" stroke="#22c55e" stroke-width="1.5"/>
+    <text x="798" y="267" fill="#22c55e" font-size="11" font-family="monospace">GPIO33</text>
+    <text x="870" y="262" fill="#22c55e" font-size="9" font-family="system-ui">HX711 SCK</text>
+
+    <!-- GPIO25 - unused -->
+    <circle cx="600" cy="291" r="5" fill="#334155"/>
+    <line x1="600" y1="291" x2="665" y2="291" stroke="#334155" stroke-width="1.5"/>
+    <text x="673" y="295" fill="#475569" font-size="11" font-family="monospace">GPIO25</text>
+
+    <!-- GPIO26 - RELAY / LOCK (highlighted) -->
+    <circle cx="600" cy="319" r="8" fill="#ef4444" stroke="#fca5a5" stroke-width="2"/>
+    <line x1="600" y1="319" x2="790" y2="319" stroke="#ef4444" stroke-width="2.5"/>
+    <text x="798" y="324" fill="#ef4444" font-size="11" font-family="monospace" font-weight="bold">GPIO26</text>
+    <text x="870" y="318" fill="#ef4444" font-size="9" font-family="system-ui" font-weight="bold">RELAY → LOCK ✓</text>
+
+    <!-- GPIO27 - unused -->
+    <circle cx="600" cy="347" r="5" fill="#334155"/>
+    <line x1="600" y1="347" x2="665" y2="347" stroke="#334155" stroke-width="1.5"/>
+    <text x="673" y="351" fill="#475569" font-size="11" font-family="monospace">GPIO27</text>
+
+    <!-- GPIO14 - unused -->
+    <circle cx="600" cy="375" r="5" fill="#334155"/>
+    <line x1="600" y1="375" x2="665" y2="375" stroke="#334155" stroke-width="1.5"/>
+    <text x="673" y="379" fill="#475569" font-size="11" font-family="monospace">GPIO14</text>
+
+    <!-- GPIO12 - AVOID strapping pin -->
+    <circle cx="600" cy="403" r="5" fill="#7f1d1d" stroke="#ef4444" stroke-width="1"/>
+    <line x1="600" y1="403" x2="665" y2="403" stroke="#7f1d1d" stroke-width="1.5"/>
+    <text x="673" y="407" fill="#7f1d1d" font-size="11" font-family="monospace">GPIO12 ⚠ avoid</text>
+
+    <!-- GND right -->
+    <circle cx="600" cy="431" r="5" fill="#64748b"/>
+    <line x1="600" y1="431" x2="665" y2="431" stroke="#64748b" stroke-width="1.5"/>
+    <text x="673" y="435" fill="#64748b" font-size="11" font-family="monospace">GND</text>
+
+    <!-- 5V -->
+    <circle cx="600" cy="459" r="5" fill="#ef4444"/>
+    <line x1="600" y1="459" x2="665" y2="459" stroke="#ef4444" stroke-width="1.5"/>
+    <text x="673" y="463" fill="#ef4444" font-size="11" font-family="monospace">5V</text>
+
+    <!-- ── Component boxes on right ── -->
+    <!-- HX711 box -->
+    <rect x="930" y="220" width="44" height="58" rx="5" fill="#14532d" stroke="#22c55e" stroke-width="1.5"/>
+    <text x="952" y="238" text-anchor="middle" fill="#22c55e" font-size="9" font-weight="bold" font-family="system-ui">HX</text>
+    <text x="952" y="250" text-anchor="middle" fill="#22c55e" font-size="9" font-weight="bold" font-family="system-ui">711</text>
+    <text x="952" y="263" text-anchor="middle" fill="#86efac" font-size="8" font-family="system-ui">DOUT</text>
+    <text x="952" y="273" text-anchor="middle" fill="#86efac" font-size="8" font-family="system-ui">SCK</text>
+    <line x1="930" y1="235" x2="920" y2="235" stroke="#22c55e" stroke-width="1"/>
+    <line x1="930" y1="263" x2="920" y2="263" stroke="#22c55e" stroke-width="1"/>
+
+    <!-- Relay + Lock box -->
+    <rect x="930" y="295" width="44" height="48" rx="5" fill="#7f1d1d" stroke="#ef4444" stroke-width="1.5"/>
+    <text x="952" y="313" text-anchor="middle" fill="#ef4444" font-size="9" font-weight="bold" font-family="system-ui">RELAY</text>
+    <text x="952" y="325" text-anchor="middle" fill="#ef4444" font-size="9" font-family="system-ui">→</text>
+    <text x="952" y="337" text-anchor="middle" fill="#fca5a5" font-size="8" font-family="system-ui">LOCK</text>
+    <line x1="930" y1="319" x2="920" y2="319" stroke="#ef4444" stroke-width="1.5"/>
+
+    <!-- ── Keypad box on left ── -->
+    <rect x="22" y="133" width="52" height="260" rx="6" fill="#431407" stroke="#f97316" stroke-width="1.5"/>
+    <text x="48" y="267" text-anchor="middle" fill="#f97316" font-size="9" font-weight="bold" font-family="system-ui" transform="rotate(-90 48 267)">4 × 4  K E Y P A D</text>
+    <!-- Row/Col indicators -->
+    <text x="48" y="154" text-anchor="middle" fill="#fb923c" font-size="8">R1</text>
+    <text x="48" y="210" text-anchor="middle" fill="#fb923c" font-size="8">R2</text>
+    <text x="48" y="238" text-anchor="middle" fill="#fb923c" font-size="8">R3</text>
+    <text x="48" y="266" text-anchor="middle" fill="#fb923c" font-size="8">R4</text>
+    <text x="48" y="294" text-anchor="middle" fill="#fdba74" font-size="8">C1</text>
+    <text x="48" y="322" text-anchor="middle" fill="#fdba74" font-size="8">C2</text>
+    <text x="48" y="350" text-anchor="middle" fill="#fdba74" font-size="8">C3</text>
+    <text x="48" y="378" text-anchor="middle" fill="#fdba74" font-size="8">C4</text>
+
+    <!-- LED indicator on board -->
+    <circle cx="360" cy="93" r="9" fill="#eab308" opacity="0.85"/>
+    <text x="360" y="82" text-anchor="middle" fill="#eab308" font-size="9" font-family="system-ui">LED</text>
+    <text x="360" y="112" text-anchor="middle" fill="#fef08a" font-size="8" font-family="monospace">GPIO2</text>
+  </svg>
+
+  <!-- Legend -->
+  <div class="legend">
+    <div class="legend-item"><div class="legend-dot" style="background:#ef4444"></div>Solenoid Lock / Relay / Power</div>
+    <div class="legend-item"><div class="legend-dot" style="background:#22c55e"></div>HX711 Weight Sensor</div>
+    <div class="legend-item"><div class="legend-dot" style="background:#f97316"></div>Keypad Rows</div>
+    <div class="legend-item"><div class="legend-dot" style="background:#fb923c"></div>Keypad Columns</div>
+    <div class="legend-item"><div class="legend-dot" style="background:#eab308"></div>Onboard LED (GPIO 2)</div>
+    <div class="legend-item"><div class="legend-dot" style="background:#64748b"></div>GND / Serial (USB)</div>
+    <div class="legend-item"><div class="legend-dot" style="background:#334155"></div>Unused / Input-only</div>
+    <div class="legend-item"><div class="legend-dot" style="background:#7f1d1d"></div>⚠ Avoid (strapping pin)</div>
+  </div>
+</div>
+
+<!-- ═══════════════ 3. COMPONENT CARDS ═══════════════ -->
+<div class="section">
+  <h2>Component Wiring Details</h2>
+  <div class="cards">
+
+    <div class="card">
+      <h3 style="color:#ef4444">🔒 Solenoid Lock (Relay 1)</h3>
+      <span class="badge done">WIRED &amp; ACTIVE</span>
+      <table>
+        <tr><td>ESP32 signal</td><td>GPIO 26</td></tr>
+        <tr><td>Relay IN</td><td>← GPIO 26</td></tr>
+        <tr><td>Relay VCC</td><td>5V (ESP32)</td></tr>
+        <tr><td>Relay GND</td><td>GND (ESP32)</td></tr>
+        <tr><td>Relay COM</td><td>12V supply (+)</td></tr>
+        <tr><td>Relay NO</td><td>Lock (+) wire</td></tr>
+        <tr><td>Lock (–)</td><td>12V supply (–)</td></tr>
+        <tr><td>Polarity</td><td>Active HIGH</td></tr>
+        <tr><td>MQTT cmd</td><td>esp32/relay/cmd</td></tr>
+        <tr><td>HTTP open</td><td>GET /relay/on</td></tr>
+        <tr><td>HTTP close</td><td>GET /relay/off</td></tr>
+      </table>
+    </div>
+
+    <div class="card">
+      <h3 style="color:#22c55e">⚖️ HX711 Weight Sensor</h3>
+      <span class="badge pending">SIMULATED — NOT WIRED YET</span>
+      <table>
+        <tr><td>HX711 DOUT</td><td>GPIO 32</td></tr>
+        <tr><td>HX711 SCK</td><td>GPIO 33</td></tr>
+        <tr><td>HX711 VCC</td><td>3.3V or 5V</td></tr>
+        <tr><td>HX711 GND</td><td>GND</td></tr>
+        <tr><td>Smoothing</td><td>EMA α = 0.20</td></tr>
+        <tr><td>Publish rate</td><td>Every 800 ms</td></tr>
+        <tr><td>MQTT topic</td><td>esp32/hx711/weight</td></tr>
+        <tr><td>Build flag</td><td>SIMULATE_WEIGHT=1</td></tr>
+        <tr><td>To enable HW</td><td>Set flag to 0</td></tr>
+      </table>
+    </div>
+
+    <div class="card">
+      <h3 style="color:#f97316">⌨️ 4×4 Matrix Keypad</h3>
+      <span class="badge active">ACTIVE</span>
+      <table>
+        <tr><td>Row 1</td><td>GPIO 15</td></tr>
+        <tr><td>Row 2</td><td>GPIO 4</td></tr>
+        <tr><td>Row 3</td><td>GPIO 5</td></tr>
+        <tr><td>Row 4</td><td>GPIO 18</td></tr>
+        <tr><td>Col 1</td><td>GPIO 19</td></tr>
+        <tr><td>Col 2</td><td>GPIO 21</td></tr>
+        <tr><td>Col 3</td><td>GPIO 22</td></tr>
+        <tr><td>Col 4</td><td>GPIO 23</td></tr>
+        <tr><td>PIN → LED ON</td><td>5599</td></tr>
+        <tr><td>PIN → LED OFF</td><td>9955</td></tr>
+        <tr><td>Clear buffer</td><td>##</td></tr>
+        <tr><td>Backspace</td><td>**</td></tr>
+      </table>
+    </div>
+
+    <div class="card">
+      <h3 style="color:#a855f7">📡 MQTT Broker</h3>
+      <span class="badge active">CONNECTED</span>
+      <table>
+        <tr><td>Provider</td><td>EMQX Cloud</td></tr>
+        <tr><td>Host</td><td style="font-size:.78rem">raa4b1c2.ala.eu-central-1.emqxsl.com</td></tr>
+        <tr><td>ESP32 port</td><td>8883 (TLS)</td></tr>
+        <tr><td>Browser port</td><td>8084 (WSS)</td></tr>
+        <tr><td>WSS path</td><td>/mqtt</td></tr>
+        <tr><td>Username</td><td>ESP32-LOCK-VIK</td></tr>
+        <tr><td>TLS CA</td><td>DigiCert Root G2</td></tr>
+        <tr><td>Client ID</td><td>esp32-RAVI-&lt;MAC&gt;</td></tr>
+        <tr><td>Heartbeat</td><td>Every 30 s</td></tr>
+        <tr><td>Reconnect</td><td>5s → 60s backoff</td></tr>
+      </table>
+    </div>
+
+    <div class="card">
+      <h3 style="color:#38bdf8">🌐 Network / Web</h3>
+      <span class="badge active">ACTIVE</span>
+      <table>
+        <tr><td>Setup AP SSID</td><td>ESP32-Setup-XXXX</td></tr>
+        <tr><td>AP password</td><td>12345678</td></tr>
+        <tr><td>AP IP</td><td>192.168.4.1</td></tr>
+        <tr><td>mDNS</td><td>esp32-&lt;mac&gt;.local</td></tr>
+        <tr><td>HTTP port</td><td>80</td></tr>
+        <tr><td>Credentials</td><td>NVS (non-volatile)</td></tr>
+        <tr><td>Captive DNS</td><td>Active on AP mode</td></tr>
+        <tr><td>OTA</td><td>app0 / app1 slots</td></tr>
+        <tr><td>File system</td><td>LittleFS (960 KB)</td></tr>
+      </table>
+    </div>
+
+    <div class="card">
+      <h3 style="color:#eab308">💡 Onboard LED</h3>
+      <span class="badge active">ACTIVE</span>
+      <table>
+        <tr><td>GPIO</td><td>2</td></tr>
+        <tr><td>Polarity</td><td>Active HIGH</td></tr>
+        <tr><td>MQTT cmd</td><td>esp32/led/cmd</td></tr>
+        <tr><td>MQTT state</td><td>esp32/led/state</td></tr>
+        <tr><td>HTTP on</td><td>GET /on</td></tr>
+        <tr><td>HTTP off</td><td>GET /off</td></tr>
+        <tr><td>Keypad ON</td><td>5599</td></tr>
+        <tr><td>Keypad OFF</td><td>9955</td></tr>
+      </table>
+    </div>
+
+  </div>
+</div>
+
+<!-- ═══════════════ 4. MQTT TOPICS ═══════════════ -->
+<div class="section">
+  <h2>MQTT Topics</h2>
+  <table class="config-table">
+    <thead>
+      <tr><th>Topic</th><th>Direction</th><th>Payload</th><th>Notes</th></tr>
+    </thead>
+    <tbody>
+      <tr><td><code>esp32/relay/cmd</code></td><td>→ ESP32</td><td>ON / OFF / TOGGLE</td><td>Controls solenoid lock (relay 1)</td></tr>
+      <tr><td><code>esp32/relay/1/cmd</code></td><td>→ ESP32</td><td>ON / OFF / TOGGLE</td><td>Per-channel — same as above</td></tr>
+      <tr><td><code>esp32/relay/state</code></td><td>← ESP32</td><td>{"on":true}</td><td>Retained · heartbeat 30s</td></tr>
+      <tr><td><code>esp32/led/cmd</code></td><td>→ ESP32</td><td>ON / OFF / TOGGLE</td><td>Controls onboard LED</td></tr>
+      <tr><td><code>esp32/led/state</code></td><td>← ESP32</td><td>{"on":false}</td><td>Retained · heartbeat 30s</td></tr>
+      <tr><td><code>esp32/hx711/weight</code></td><td>← ESP32</td><td>{"value":0.0,"raw":0,"unit":"units"}</td><td>Published every 800 ms</td></tr>
+      <tr><td><code>esp32/otp/set</code></td><td>→ ESP32</td><td>{"on":"5599","off":"9955"}</td><td>Change keypad PINs</td></tr>
+      <tr><td><code>esp32/otp/get</code></td><td>→ ESP32</td><td>{"reply":"&lt;topic&gt;"}</td><td>Request current PINs</td></tr>
+      <tr><td><code>esp32/otp/resp/&lt;id&gt;</code></td><td>← ESP32</td><td>{"on":"5599","off":"9955"}</td><td>PIN query response</td></tr>
+    </tbody>
+  </table>
+</div>
+
+<!-- ═══════════════ 5. HTTP API ═══════════════ -->
+<div class="section">
+  <h2>HTTP API Quick Reference</h2>
+  <table class="config-table">
+    <thead>
+      <tr><th>Endpoint</th><th>Response</th><th>Description</th></tr>
+    </thead>
+    <tbody>
+      <tr><td><code>GET /relay/on</code></td><td>{"on":true}</td><td>Open lock</td></tr>
+      <tr><td><code>GET /relay/off</code></td><td>{"on":false}</td><td>Close lock</td></tr>
+      <tr><td><code>GET /relay/toggle</code></td><td>{"on":&lt;state&gt;}</td><td>Toggle lock</td></tr>
+      <tr><td><code>GET /relay/state</code></td><td>{"on":false}</td><td>Current relay state</td></tr>
+      <tr><td><code>GET /relay/{n}/on</code></td><td>{"on":true}</td><td>Channel n (1–4)</td></tr>
+      <tr><td><code>GET /on</code></td><td>{"on":true}</td><td>LED on</td></tr>
+      <tr><td><code>GET /off</code></td><td>{"on":false}</td><td>LED off</td></tr>
+      <tr><td><code>GET /hx</code></td><td>{"value":0.0,"raw":0}</td><td>Weight reading</td></tr>
+      <tr><td><code>GET /hx/tare</code></td><td>{"ok":true}</td><td>Zero the scale</td></tr>
+      <tr><td><code>GET /status</code></td><td>{"connected":true,...}</td><td>WiFi / network status</td></tr>
+      <tr><td><code>GET /otp/get</code></td><td>{"on":"5599","off":"9955"}</td><td>Get current PINs</td></tr>
+      <tr><td><code>GET /otp/set?on=XXXX&amp;off=YYYY</code></td><td>{"ok":true}</td><td>Set PINs</td></tr>
+      <tr><td><code>GET /scan</code></td><td>[{ssid,rssi,enc}]</td><td>Scan WiFi networks</td></tr>
+    </tbody>
+  </table>
+</div>
+
+<!-- ═══════════════ 6. BUILD STATUS ═══════════════ -->
+<div class="section">
+  <h2>Build Configuration &amp; Status</h2>
+  <table class="config-table">
+    <thead>
+      <tr><th>Flag (platformio.ini)</th><th>Current</th><th>Status</th><th>Action</th></tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><code>LOCK_HW_PRESENT</code></td><td>0</td>
+        <td><span class="badge pending">ACTION NEEDED</span></td>
+        <td>Change to 1 — lock is now physically wired</td>
+      </tr>
+      <tr>
+        <td><code>SIMULATE_WEIGHT</code></td><td>1</td>
+        <td><span class="badge pending">PENDING</span></td>
+        <td>Change to 0 when HX711 load cell is wired</td>
+      </tr>
+      <tr>
+        <td><code>USE_MQTT_CA</code></td><td>enabled</td>
+        <td><span class="badge done">DONE</span></td>
+        <td>CA cert updated — DigiCert Global Root G2</td>
+      </tr>
+      <tr>
+        <td><code>RELAY1_PIN</code></td><td>26</td>
+        <td><span class="badge done">DONE</span></td>
+        <td>GPIO 26 → relay → solenoid lock (wired)</td>
+      </tr>
+      <tr>
+        <td><code>RELAY2–4_PIN</code></td><td>-1</td>
+        <td><span class="badge pending">NOT SET</span></td>
+        <td>Define if adding more relay channels</td>
+      </tr>
+      <tr>
+        <td><code>RELAY_ACTIVE_HIGH</code></td><td>1 (default)</td>
+        <td><span class="badge check">VERIFY</span></td>
+        <td>Set to 0 if using blue optocoupler relay board</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <div style="margin-top:1.5rem;background:#1e293b;border:1px solid #334155;border-radius:8px;padding:1rem;font-size:.88rem;">
+    <div style="color:#38bdf8;font-weight:600;margin-bottom:.6rem">Next Steps</div>
+    <div style="color:#94a3b8;line-height:2">
+      1. Set <code style="background:#0f172a;padding:.1rem .3rem;border-radius:3px;color:#a5f3fc">LOCK_HW_PRESENT=1</code> in <code style="background:#0f172a;padding:.1rem .3rem;border-radius:3px;color:#a5f3fc">platformio.ini</code><br>
+      2. Run <code style="background:#0f172a;padding:.1rem .3rem;border-radius:3px;color:#a5f3fc">pio run --target upload</code> to flash updated firmware<br>
+      3. Run <code style="background:#0f172a;padding:.1rem .3rem;border-radius:3px;color:#a5f3fc">pio run --target uploadfs</code> to push updated web pages<br>
+      4. Wire real HX711 load cell → set <code style="background:#0f172a;padding:.1rem .3rem;border-radius:3px;color:#a5f3fc">SIMULATE_WEIGHT=0</code><br>
+      5. (Future) Add keypad PIN to directly control relay/lock
+    </div>
+  </div>
+</div>
+
+<footer>
+  ESP32 Courier Delivery Box Controller &nbsp;·&nbsp; Branch: emqx-broker-migration &nbsp;·&nbsp; 2026 &nbsp;·&nbsp;
+  Open <strong>CONTEXT.md</strong> for full project context
+</footer>
+
+</body>
+</html>

@@ -1,0 +1,38 @@
+{
+  "permissions": {
+    "allow": [
+      "WebFetch(domain:github.com)",
+      "WebFetch(domain:raw.githubusercontent.com)",
+      "WebFetch(domain:api.github.com)",
+      "Bash(gh api:*)",
+      "Bash(python3 -c \"import json,sys; data=json.load\\(sys.stdin\\); [print\\(item[''''path'''']\\) for item in data.get\\(''''tree'''',[]\\)]\")",
+      "Bash(git clone:*)",
+      "Bash(pio run:*)",
+      "Bash(python generate_audio.py)",
+      "Bash(taskkill /F /IM python.exe)",
+      "Bash(taskkill /F /IM platformio.exe)",
+      "Bash(powershell \"Get-Process | Where-Object {$_MainWindowTitle -like ''*COM3*'' -or $_Name -like ''*serial*'' -or $_Name -like ''*putty*'' -or $_Name -like ''*tera*''} | Select Name,Id\")",
+      "Bash(powershell \"Get-WmiObject Win32_SerialPort | Select DeviceID,Description\")",
+      "Bash(powershell \"Get-Process code,Code | Select Id,Name\")",
+      "Bash(curl \"http://192.168.4.1/otp/set?on=5599&off=9955\")",
+      "Bash(powershell \"Get-Process | Where-Object {$_Name -match ''python|platformio|serial|putty|teraterm|hterm|realterm|minicom''} | Select Name,Id,MainWindowTitle\")",
+      "Bash(tasklist)",
+      "Bash(findstr -i \"python\")",
+      "Bash(taskkill /F /PID 2460 /PID 28792 /PID 2560 /PID 25352)",
+      "Bash(powershell \"Stop-Process -Name python -Force -ErrorAction SilentlyContinue; Write-Host ''done''\")",
+      "Bash(powershell \"Stop-Process -Name python -Force -ErrorAction SilentlyContinue; Write-Host done\")",
+      "Bash(taskkill /F /IM python3.exe)",
+      "Bash(powershell -Command \"Get-Process python,python3 -ErrorAction SilentlyContinue | Stop-Process -Force; Write-Host done\")",
+      "Bash(powershell -Command \"Get-Process python,python3 -ErrorAction SilentlyContinue | Stop-Process -Force\")",
+      "Bash(powershell \"Get-Process | Where-Object { $_MainWindowTitle -like ''*COM3*'' -or $_Name -like ''*serial*'' -or $_Name -like ''*monitor*'' }\")",
+      "Bash(powershell \"Get-WmiObject Win32_SerialPort | Where-Object { $_DeviceID -eq ''COM3'' }\")",
+      "Bash(powershell.exe -Command \"Get-WmiObject Win32_PnPEntity | Where-Object { $_.Name -like ''*COM3*'' }\")",
+      "Bash(powershell.exe -Command \":*)",
+      "Bash(powershell.exe -Command 'Get-Process | Where-Object { $_.Name -like '\\\\''*python*'\\\\'' -or $_.Name -like '\\\\''*pio*'\\\\'' } | Select-Object Id, Name, CPU | Format-Table')",
+      "Bash(powershell.exe -Command \"Stop-Process -Id 10008, 12108 -Force\")",
+      "Bash(powershell.exe -Command ':*)",
+      "Bash(timeout 120 pio device monitor --port COM3 --baud 115200)",
+      "Bash(powershell.exe -Command 'Get-Process | Where-Object { $_.Name -like '\\\\''*python*'\\\\'' } | Stop-Process -Force')"
+    ]
+  }
+}

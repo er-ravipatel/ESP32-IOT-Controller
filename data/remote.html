@@ -1,0 +1,755 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>ESP32 Remote (Standalone)</title>
+    <style>
+      :root {
+        --bg:#0d1117; --panel:#161b22; --text:#c9d1d9; --muted:#8b949e; --primary:#0a84ff;
+        --ok:#22c55e; --warn:#f59e0b; --err:#ef4444; --border:#2a2f36; --shadow:0 14px 40px rgba(0,0,0,.28);
+      }
+      @media (prefers-color-scheme: light){:root{--bg:#f6f8fa;--panel:#fff;--text:#24292f;--muted:#57606a;--border:#d0d7de;--shadow:0 12px 30px rgba(140,149,159,.25)}}
+      *{box-sizing:border-box}
+      body{margin:0;background:linear-gradient(180deg,var(--bg),rgba(0,0,0,.08));color:var(--text);font:15px/1.5 system-ui,-apple-system,Segoe UI,Roboto,Ubuntu,Cantarell,Noto Sans,Arial,sans-serif}
+      main.card{max-width:980px;margin:12px auto;background:var(--panel);border-radius:16px;box-shadow:var(--shadow);padding:16px;border:1px solid var(--border)}
+      h2{margin:0 0 6px 0;font-size:clamp(1.1rem,4vw,1.5rem)}
+      h3{margin:.8rem 0 .4rem;font-size:clamp(1rem,3vw,1.2rem)}
+      h4{margin:0 0 8px 0;font-size:clamp(.9rem,2.5vw,1rem)}
+      .muted{color:var(--muted)}
+      .ok{color:var(--ok)} .warn{color:var(--warn)} .err{color:var(--err)}
+      .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+      .section{border:1px solid var(--border);border-radius:12px;padding:12px}
+      .grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+      .actions{display:flex;gap:.5rem;flex-wrap:wrap}
+      .btn{padding:.55rem 1rem;border:1px solid var(--border);border-radius:8px;background:var(--primary);color:#fff;cursor:pointer;font-size:.95rem;min-width:80px;touch-action:manipulation}
+      .btn.secondary{background:#6b7280}
+      .btn.disabled,.btn:disabled{opacity:.6;pointer-events:none}
+      .value{font-size:clamp(1.5rem,6vw,2.2rem);font-weight:800}
+      code{background:transparent;border:1px solid var(--border);border-radius:6px;padding:.15rem .35rem;font-size:.85rem;word-break:break-all}
+      input{width:100%;padding:.55rem .6rem;border:1px solid var(--border);border-radius:10px;background:transparent;color:var(--text);font-size:1rem}
+      label{display:block;font-weight:600;margin:.3rem 0 .25rem}
+      .settings{margin:10px 0;padding:10px;border:1px dashed var(--border);border-radius:12px}
+      .settings .grid{grid-template-columns:1fr 1fr 1fr}
+      .topbar{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin:.5rem 0 1rem 0}
+      .topbar-left{display:flex;gap:12px;align-items:center;flex-wrap:wrap;min-width:0}
+      .topbar-right{display:flex;gap:8px;flex-wrap:wrap}
+      /* Tablet */
+      @media (max-width:700px){
+        .grid{grid-template-columns:1fr}
+        .settings .grid{grid-template-columns:1fr 1fr}
+        #relaysBox{grid-template-columns:1fr 1fr !important}
+      }
+      /* Mobile */
+      @media (max-width:480px){
+        main.card{margin:0;border-radius:0;border-left:none;border-right:none;padding:12px}
+        .settings .grid{grid-template-columns:1fr}
+        #relaysBox{grid-template-columns:1fr 1fr !important}
+        .btn{flex:1;min-width:70px;padding:.6rem .5rem;font-size:.9rem}
+        .topbar-right .btn{flex:unset}
+        code{font-size:.75rem}
+      }
+    </style>
+    <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
+  </head>
+  <body>
+    <main class="card">
+      <h2>ESP32 Remote (Standalone)</h2>
+      <p class="muted">Control LED and Relay, and view HX711 readings via MQTT over WSS. Optional HTTP fallback can target your device URL (requires CORS on the device).</p>
+
+      <div class="topbar">
+        <div class="topbar-left">
+          <div>Broker: <code id="hostInfo">—</code></div>
+          <div>Status: <span id="conn" class="muted">Disconnected</span></div>
+        </div>
+        <div class="topbar-right">
+          <button id="btnConnect" class="btn">Connect</button>
+          <button id="btnDisconnect" class="btn secondary">Disconnect</button>
+          <button id="btnSettings" class="btn secondary">Settings</button>
+        </div>
+      </div>
+
+      <details id="settings" class="settings">
+        <summary><strong>Settings</strong> <span class="muted">(saved in this browser)</span></summary>
+        <div class="grid" style="margin-top:10px">
+          <div>
+            <label>MQTT Host</label>
+            <input id="s_host" placeholder="broker.example.com">
+          </div>
+          <div>
+            <label>Port</label>
+            <input id="s_port" type="number" min="1" max="65535" placeholder="8084">
+          </div>
+          <div>
+            <label>Path</label>
+            <input id="s_path" placeholder="/mqtt">
+          </div>
+          <div>
+            <label>Username (optional)</label>
+            <input id="s_user" placeholder="">
+          </div>
+          <div>
+            <label>Password (optional)</label>
+            <input id="s_pass" type="password" placeholder="">
+          </div>
+          <div>
+            <label>Client ID</label>
+            <input id="s_client" placeholder="web-xxxx">
+          </div>
+          <div>
+            <label>LED Cmd Topic</label>
+            <input id="s_ledCmd" placeholder="esp32/led/cmd">
+          </div>
+          <div>
+            <label>LED State Topic</label>
+            <input id="s_ledState" placeholder="esp32/led/state">
+          </div>
+          <div>
+            <label>Relay Cmd Topic (base)</label>
+            <input id="s_relCmd" placeholder="esp32/relay/cmd">
+          </div>
+          <div>
+            <label>Relay State Topic (base)</label>
+            <input id="s_relState" placeholder="esp32/relay/state">
+          </div>
+          <div>
+            <label>Relay Channels</label>
+            <input id="s_relCount" type="number" min="1" max="8" placeholder="4">
+          </div>
+          <div>
+            <label>HX711 Topic</label>
+            <input id="s_hx" placeholder="esp32/hx711/weight">
+          </div>
+          <div>
+            <label>Device HTTP Base (optional)</label>
+            <input id="s_http" placeholder="http://esp32-xxxx.local">
+          </div>
+          <div>
+            <label>Keypad OTP (LED ON)</label>
+            <input id="s_otpOn" placeholder="e.g. 5599">
+          </div>
+          <div>
+            <label>Keypad OTP (LED OFF)</label>
+            <input id="s_otpOff" placeholder="e.g. 9955">
+          </div>
+        </div>
+        <div class="row" style="justify-content:flex-end;margin-top:10px;gap:8px">
+          <button id="btnSave" class="btn">Save</button>
+          <button id="btnReset" class="btn secondary" style="background:#ef4444">Reset Defaults</button>
+          <button id="btnTestHttp" class="btn secondary">Test HTTP</button>
+          <button id="btnOtpLoad" class="btn secondary">Load OTP</button>
+          <button id="btnOtpSave" class="btn secondary">Save OTP</button>
+        </div>
+        <p id="settingsNote" class="muted" style="margin:.5rem 0 0">Tip: When hosting this file anywhere, MQTT works cross‑origin. HTTP fallback requires the device to send CORS headers.</p>
+      </details>
+
+      <div class="section" id="pinSection" style="margin:12px 0;border-color:var(--primary)">
+        <div class="row" style="justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px">
+          <h4 style="margin:0">Courier Access PIN <span class="muted" style="font-size:.8rem;font-weight:normal">— auto-rotates after each use</span></h4>
+          <button id="btnPinRefresh" class="btn secondary">Refresh</button>
+        </div>
+        <!-- Two-column layout: controls left, live keypad entry right -->
+        <div style="display:flex;gap:20px;align-items:flex-start;margin-top:10px;flex-wrap:wrap">
+          <!-- LEFT: PIN controls -->
+          <div style="flex:1;min-width:220px">
+            <div class="row" style="gap:16px;margin-bottom:10px;align-items:center">
+              <span id="pinDisplay" class="value" style="letter-spacing:.3em;font-family:monospace">----</span>
+              <button id="btnPinCopy" class="btn secondary">Copy</button>
+            </div>
+            <div class="row" style="gap:8px;align-items:flex-end;flex-wrap:wrap">
+              <div style="flex:1;min-width:140px;max-width:220px">
+                <label style="margin:0 0 4px;font-size:.9rem;display:block">Set new PIN (digits)</label>
+                <input id="pinSetInput" placeholder="e.g. 1234" maxlength="8" inputmode="numeric">
+              </div>
+              <button id="btnPinSet" class="btn">Set PIN</button>
+            </div>
+            <div id="pinNote" class="muted" style="margin-top:6px;font-size:.9rem;min-height:1.2em"></div>
+            <div class="row" style="gap:8px;align-items:flex-end;flex-wrap:wrap;margin-top:10px">
+              <div style="flex:1;min-width:140px;max-width:220px">
+                <label style="margin:0 0 4px;font-size:.9rem;display:block">OTP Display value</label>
+                <input id="otpDisplayInput" placeholder="Enter value to display" maxlength="16">
+              </div>
+              <button id="btnOtpDisplay" class="btn secondary">OTP Display</button>
+            </div>
+            <div id="otpDisplayOut" class="muted" style="margin-top:6px;font-size:.9rem;min-height:1.2em"></div>
+            <div class="actions" style="margin-top:12px">
+              <button id="btnOpenDoor" class="btn">Open Door</button>
+              <button id="btnCloseDoor" class="btn secondary">Close Door</button>
+            </div>
+            <div id="doorCmdNote" class="muted" style="margin-top:6px;font-size:.9rem;min-height:1.2em"></div>
+          </div>
+          <!-- RIGHT: Live keypad entry box -->
+          <div style="flex-shrink:0;text-align:center;min-width:140px">
+            <div style="font-size:.8rem;color:var(--muted);margin-bottom:6px;text-transform:uppercase;letter-spacing:.05em">Box Keypad Entry</div>
+            <div id="keypadLiveBox" style="font-family:monospace;font-size:1.8rem;letter-spacing:.25em;background:#0d1117;border:2px solid var(--border);border-radius:10px;padding:12px 16px;color:#a0c4ff;transition:border-color .25s,box-shadow .25s,color .25s;min-width:130px">- - - -</div>
+            <div id="keypadLiveAge" class="muted" style="font-size:.75rem;margin-top:5px"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="section" id="offlineOtpSection" style="margin:12px 0;border-color:#e67e22">
+        <div class="row" style="justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px">
+          <h4 style="margin:0;color:#e67e22">Offline OTP Codes <span class="muted" style="font-size:.8rem;font-weight:normal;color:inherit">— single-use, work without internet</span></h4>
+          <button id="btnPoolRegen" class="btn secondary">Regenerate</button>
+        </div>
+        <div id="poolGrid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(90px,1fr));gap:8px;margin:10px 0"></div>
+        <div id="poolNote" class="muted" style="font-size:.9rem;min-height:1.2em">Loading…</div>
+      </div>
+
+      <h3>Controls & Live Status</h3>
+      <div class="grid">
+        <div class="section">
+          <h4>LED</h4>
+          <div>State: <strong id="ledLive" class="muted">…</strong></div>
+          <div class="actions">
+            <button id="ledOn" class="btn">Turn ON</button>
+            <button id="ledOff" class="btn secondary">Turn OFF</button>
+            <button id="ledTog" class="btn">Toggle</button>
+          </div>
+          <div id="ledInfo" class="muted"></div>
+        </div>
+        <div class="section">
+          <h4>Relays</h4>
+          <div id="relaysBox" class="grid" style="grid-template-columns:1fr 1fr"></div>
+        </div>
+        <div class="section" style="grid-column:1 / -1">
+          <h4>HX711</h4>
+          <div class="row">
+            <div>Latest:</div>
+            <div id="hxVal" class="value">--</div>
+            <div id="hxUnit" class="muted">units</div>
+          </div>
+          <div class="row muted" style="font-size:.95rem">Raw: <span id="hxRaw">--</span> · Age: <span id="hxAge">--</span></div>
+        </div>
+        <div class="section" style="grid-column:1 / -1">
+          <h4>Box Status</h4>
+          <div class="row" style="gap:16px;flex-wrap:wrap">
+            <div>Door: <strong id="boxDoor" class="muted">—</strong></div>
+            <div class="muted">Last event: <span id="boxEvent">—</span></div>
+          </div>
+        </div>
+        <div class="section" style="grid-column:1 / -1">
+          <h4>Keypad</h4>
+          <div class="row" style="gap:10px">
+            <div>Input: <strong id="keyStr" class="muted">(empty)</strong></div>
+            <span class="muted">age: <span id="keyAge">--</span> ms</span>
+          </div>
+          <div id="keyLog" class="muted" style="white-space:pre-wrap;max-height:8em;overflow:auto;margin-top:6px"></div>
+          <div class="muted" style="margin-top:6px">Note: requires Device HTTP Base and CORS on the device.</div>
+        </div>
+      </div>
+    </main>
+
+    <script>
+      const LS_KEY = 'esp32-remote-settings';
+      const LS_POOL_KEY = 'esp32-offline-otp-pool-cache';
+      const DEFAULTS = {
+        host: 'raa4b1c2.ala.eu-central-1.emqxsl.com',
+        port: 8084,
+        path: '/mqtt',
+        username: 'ESP32-LOCK-VIK',
+        password: 'lkj082A%SD524',
+        clientId: 'web-' + Math.random().toString(16).slice(2, 8),
+        ledCmd: 'esp32/led/cmd',
+        ledState: 'esp32/led/state',
+        relCmd: 'esp32/relay/cmd',
+        relState: 'esp32/relay/state',
+        relayCount: 4,
+        hxTopic: 'esp32/hx711/weight',
+        httpBase: ''
+      };
+
+      function isCorrupt(cfg){
+        // Detect shifted/corrupted settings: topic fields must contain '/' and start with a letter, httpBase must be empty or start with 'http'
+        if (cfg.ledCmd  && !cfg.ledCmd.includes('/'))  return true;
+        if (cfg.ledState && !cfg.ledState.includes('/')) return true;
+        if (cfg.relCmd  && !cfg.relCmd.includes('/'))  return true;
+        if (cfg.relState && !cfg.relState.includes('/')) return true;
+        if (cfg.hxTopic && !cfg.hxTopic.includes('/'))  return true;
+        if (cfg.httpBase && !cfg.httpBase.startsWith('http')) return true;
+        return false;
+      }
+      function loadSettings(){
+        try {
+          const raw = localStorage.getItem(LS_KEY);
+          if (!raw) return {...DEFAULTS};
+          const j = JSON.parse(raw);
+          const merged = {...DEFAULTS, ...j};
+          if (isCorrupt(merged)) { localStorage.removeItem(LS_KEY); return {...DEFAULTS}; }
+          return merged;
+        } catch(_){ return {...DEFAULTS}; }
+      }
+      function saveSettings(cfg){ localStorage.setItem(LS_KEY, JSON.stringify(cfg)); }
+      function loadPoolCache(){
+        try{
+          const raw = localStorage.getItem(LS_POOL_KEY);
+          if(!raw) return null;
+          const j = JSON.parse(raw);
+          if(!j || !Array.isArray(j.codes)) return null;
+          return j;
+        }catch(_){ return null; }
+      }
+      function savePoolCache(data){
+        try{
+          const codes = Array.isArray(data && data.codes) ? data.codes.filter(v=>typeof v === 'string' && v.length) : [];
+          const payload = {
+            codes,
+            count: typeof data?.count === 'number' ? data.count : codes.length,
+            updatedAt: Date.now()
+          };
+          localStorage.setItem(LS_POOL_KEY, JSON.stringify(payload));
+        }catch(_){}
+      }
+      function $(id){ return document.getElementById(id); }
+
+      // UI refs
+      const connEl = $('conn');
+      const hostInfo = $('hostInfo');
+      const settingsEl = $('settings');
+      const s_host=$('s_host'), s_port=$('s_port'), s_path=$('s_path'), s_user=$('s_user'), s_pass=$('s_pass'), s_client=$('s_client');
+      const s_ledCmd=$('s_ledCmd'), s_ledState=$('s_ledState'), s_relCmd=$('s_relCmd'), s_relState=$('s_relState'), s_relCount=$('s_relCount'), s_hx=$('s_hx');
+      const s_http=$('s_http'), s_otpOn=$('s_otpOn'), s_otpOff=$('s_otpOff');
+      const pinDisplay=$('pinDisplay'), pinNote=$('pinNote'), pinSetInput=$('pinSetInput');
+      function updatePinDisplay(pin){
+        if(pinDisplay) pinDisplay.textContent = pin||'----';
+        if(pinNote) pinNote.textContent = 'Updated '+new Date().toLocaleTimeString();
+      }
+      function updatePoolDisplay(data){
+        // data = {codes:[...], count:N}
+        const grid = $('poolGrid'), note = $('poolNote');
+        if(!grid) return;
+        grid.innerHTML = '';
+        const codes = Array.isArray(data.codes) ? data.codes : [];
+        if(Array.isArray(data.codes)) savePoolCache(data);
+        if(codes.length === 0){
+          note.textContent = 'All codes used — regenerate while online.';
+          return;
+        }
+        codes.forEach((c,i)=>{
+          const box = document.createElement('div');
+          box.style.cssText = 'background:var(--card);border:1px solid #e67e22;border-radius:8px;padding:8px;text-align:center;cursor:pointer;font-family:monospace;font-size:1.1rem;letter-spacing:.1em;position:relative';
+          box.title = 'Click to copy';
+          box.textContent = c;
+          const badge = document.createElement('span');
+          badge.style.cssText = 'position:absolute;top:2px;right:4px;font-size:.65rem;opacity:.5';
+          badge.textContent = '#'+(i+1);
+          box.appendChild(badge);
+          box.onclick = ()=>{ navigator.clipboard.writeText(c).then(()=>{ box.style.background='#27ae60'; setTimeout(()=>{ box.style.background=''; },800); }).catch(()=>{}); };
+          grid.appendChild(box);
+        });
+        note.textContent = codes.length + ' code' + (codes.length!==1?'s':'') + ' remaining — tap to copy. Updated '+new Date().toLocaleTimeString();
+      }
+      async function refreshPoolHTTP(noteText){
+        const note = $('poolNote');
+        if (!CFG.httpBase) return false;
+        try{
+          const j = await httpJSON('/otp/pool', 3000);
+          if (j) {
+            updatePoolDisplay(j);
+            if (noteText && note) note.textContent = noteText;
+            return true;
+          }
+        }catch(_){}
+        return false;
+      }
+      let poolRefreshTimer = 0;
+      function schedulePoolRefresh(delayMs, noteText){
+        if (poolRefreshTimer) clearTimeout(poolRefreshTimer);
+        poolRefreshTimer = setTimeout(()=>{ refreshPoolHTTP(noteText); poolRefreshTimer = 0; }, delayMs);
+      }
+      function showCachedPool(){
+        const cached = loadPoolCache();
+        const note = $('poolNote');
+        if(!cached || !Array.isArray(cached.codes) || cached.codes.length === 0) return false;
+        updatePoolDisplay(cached);
+        if(note){
+          const when = cached.updatedAt ? new Date(cached.updatedAt).toLocaleString() : 'earlier';
+          note.textContent = cached.codes.length + ' cached code' + (cached.codes.length!==1?'s':'') + ' shown from this browser. Last synced ' + when + '.';
+        }
+        return true;
+      }
+      function payloadToText(payload){
+        if (typeof payload === 'string') return payload;
+        if (payload == null) return '';
+        if (typeof TextDecoder !== 'undefined') {
+          try { return new TextDecoder().decode(payload); } catch(_) {}
+        }
+        if (payload.toString) {
+          try { return payload.toString(); } catch(_) {}
+        }
+        try { return String(payload); } catch(_) { return ''; }
+      }
+
+      const ledLive=$('ledLive'), ledInfo=$('ledInfo');
+      const hxVal=$('hxVal'), hxUnit=$('hxUnit'), hxRaw=$('hxRaw'), hxAge=$('hxAge');
+      const ledOnBtn=$('ledOn'), ledOffBtn=$('ledOff'), ledTogBtn=$('ledTog');
+      const keyStr=$('keyStr'), keyAge=$('keyAge');
+
+      // Shared state
+      let CFG = loadSettings();
+      let client = null;
+      let mqttConnected = false;
+      let lastHxAt = 0;
+
+      function applySettingsToUI(){
+        s_host.value = CFG.host; s_port.value = CFG.port; s_path.value = CFG.path;
+        s_user.value = CFG.username || ''; s_pass.value = CFG.password || '';
+        s_client.value = CFG.clientId; s_ledCmd.value=CFG.ledCmd; s_ledState.value=CFG.ledState;
+        s_relCmd.value=CFG.relCmd; s_relState.value=CFG.relState; s_relCount.value=CFG.relayCount; s_hx.value=CFG.hxTopic; s_http.value=CFG.httpBase;
+        hostInfo.textContent = `${CFG.host}:${CFG.port}${CFG.path}`;
+      }
+      function readSettingsFromUI(){
+        CFG = {
+          host: s_host.value.trim() || DEFAULTS.host,
+          port: Number(s_port.value)||DEFAULTS.port,
+          path: s_path.value.trim() || DEFAULTS.path,
+          username: s_user.value.trim(),
+          password: s_pass.value,
+          clientId: s_client.value.trim() || ('web-'+Math.random().toString(16).slice(2,8)),
+          ledCmd: s_ledCmd.value.trim() || DEFAULTS.ledCmd,
+          ledState: s_ledState.value.trim() || DEFAULTS.ledState,
+          relCmd: s_relCmd.value.trim() || DEFAULTS.relCmd,
+          relState: s_relState.value.trim() || DEFAULTS.relState,
+          relayCount: Math.max(1, Math.min(8, Number(s_relCount.value)||DEFAULTS.relayCount)),
+          hxTopic: s_hx.value.trim() || DEFAULTS.hxTopic,
+          httpBase: s_http.value.trim()
+        };
+      }
+
+      // Fill settings on load
+      applySettingsToUI();
+      $('btnSettings').onclick = ()=> settingsEl.open = !settingsEl.open;
+      $('btnSave').onclick = ()=>{ readSettingsFromUI(); saveSettings(CFG); applySettingsToUI(); renderRelays(); keySeq=0; lastData=''; const log=keyLogEl(); if (log) log.textContent=''; };
+      $('btnReset').onclick = ()=>{ if(confirm('Reset all settings to defaults?')){ localStorage.removeItem(LS_KEY); location.reload(); } };
+      // Keypad UI state
+      let keySeq = 0; let lastData = '';
+      const keyLogEl = ()=> $('keyLog');
+
+      // Optional HTTP helpers (requires device CORS)
+      async function httpJSON(path, timeoutMs=2500){
+        if (!CFG.httpBase) return null;
+        const url = CFG.httpBase.replace(/\/$/, '') + path;
+        const ctrl = new AbortController(); const t = setTimeout(()=>ctrl.abort(), timeoutMs);
+        try {
+          const r = await fetch(url, {cache:'no-store', signal: ctrl.signal, mode:'cors'});
+          if(!r.ok) throw 0; const ct = r.headers.get('content-type')||'';
+          return ct.includes('application/json') ? r.json() : null;
+        } catch(_){ return null; } finally { clearTimeout(t); }
+      }
+      $('btnTestHttp').onclick = async ()=>{
+        const j = await httpJSON('/status', 3000);
+        $('settingsNote').textContent = j ? `HTTP OK: IP ${j.ip||'?'} SSID ${j.ssid||''}` : 'HTTP test failed (CORS or device unreachable)';
+      };
+      // MQTT-based OTP load/save with HTTP fallback if MQTT is not connected
+      const otpReplyTopic = ()=> `esp32/otp/resp/${CFG.clientId}`;
+      $('btnOtpLoad').onclick = async ()=>{
+        console.log('[OTP] Load clicked');
+        if (mqttConnected && client) {
+          const payload = JSON.stringify({ reply: otpReplyTopic() });
+          client.publish('esp32/otp/get', payload);
+          $('settingsNote').textContent = 'OTP load sent (MQTT)';
+        } else if (CFG.httpBase) {
+          try{
+            const j = await httpJSON('/otp/get', 3000);
+            if (j) { s_otpOn.value = j.on || ''; s_otpOff.value = j.off || ''; $('settingsNote').textContent = 'OTP loaded (HTTP)'; }
+            else { $('settingsNote').textContent = 'OTP load failed'; }
+          }catch(e){ console.error('[OTP] load error', e); $('settingsNote').textContent = 'OTP load error'; }
+        } else {
+          $('settingsNote').textContent = 'Connect MQTT or set Device HTTP Base';
+        }
+      };
+      $('btnOtpSave').onclick = async ()=>{
+        console.log('[OTP] Save clicked');
+        const onv = (s_otpOn.value||'').trim();
+        const offv= (s_otpOff.value||'').trim();
+        if (mqttConnected && client) {
+          const body = { reply: otpReplyTopic() };
+          if (onv.length)  body.on  = onv;
+          if (offv.length) body.off = offv;
+          client.publish('esp32/otp/set', JSON.stringify(body));
+          $('settingsNote').textContent = 'OTP save sent (MQTT)';
+        } else if (CFG.httpBase) {
+          const qs = `${onv?('on='+encodeURIComponent(onv)):''}${(onv&&offv)?'&':''}${offv?('off='+encodeURIComponent(offv)):''}`;
+          if (!qs) { $('settingsNote').textContent = 'Nothing to save (enter at least one PIN)'; return; }
+          try{
+            const j = await httpJSON(`/otp/set?${qs}`, 3000);
+            $('settingsNote').textContent = (j && j.ok) ? 'OTP saved (HTTP)' : 'OTP save failed';
+          }catch(e){ console.error('[OTP] save error', e); $('settingsNote').textContent = 'OTP save error'; }
+        } else {
+          $('settingsNote').textContent = 'Connect MQTT or set Device HTTP Base';
+        }
+      };
+
+      // PIN section handlers
+      $('btnPinRefresh').onclick = async ()=>{
+        if(mqttConnected && client){ client.publish('esp32/otp/get', JSON.stringify({reply:otpReplyTopic()})); if(pinNote) pinNote.textContent='Requesting…'; }
+        else if(CFG.httpBase){ const j=await httpJSON('/otp/get',3000); if(j&&j.on) updatePinDisplay(j.on); else if(pinNote) pinNote.textContent='Load failed'; }
+        else { if(pinNote) pinNote.textContent='Connect MQTT or set Device HTTP Base'; }
+      };
+      $('btnPinCopy').onclick = ()=>{
+        const pin=pinDisplay?pinDisplay.textContent:'';
+        if(pin&&pin!=='----') navigator.clipboard.writeText(pin).then(()=>{if(pinNote)pinNote.textContent='Copied!';}).catch(()=>{if(pinNote)pinNote.textContent='Copy failed (use HTTPS)';});
+      };
+      $('btnPinSet').onclick = async ()=>{
+        const v=(pinSetInput?pinSetInput.value:'').trim();
+        if(!v||!/^\d+$/.test(v)){if(pinNote)pinNote.textContent='Digits only';return;}
+        if(mqttConnected&&client){ client.publish('esp32/otp/set',JSON.stringify({reply:otpReplyTopic(),on:v})); if(pinNote)pinNote.textContent='Set request sent (MQTT)'; if(pinSetInput)pinSetInput.value=''; }
+        else if(CFG.httpBase){ const j=await httpJSON(`/otp/set?on=${encodeURIComponent(v)}`,3000); if(j&&j.ok){updatePinDisplay(j.on);if(pinSetInput)pinSetInput.value='';}else if(pinNote)pinNote.textContent='Set failed'; }
+        else{ if(pinNote)pinNote.textContent='Connect MQTT or set Device HTTP Base'; }
+      };
+
+      // OTP Display — publish digits to ESP32 for audio playback
+      $('btnOtpDisplay').onclick = ()=>{
+        const val = ($('otpDisplayInput').value || '').replace(/\D/g,'');
+        const out = $('otpDisplayOut');
+        if(!val){ if(out) out.textContent = 'Numbers only — enter digits first'; return; }
+        if(mqttConnected && client){ client.publish('esp32/otp/display', val); if(out) out.textContent = 'Playing: ' + val; }
+        else if(CFG.httpBase){ httpJSON(`/otp/display?v=${encodeURIComponent(val)}`,3000); if(out) out.textContent = 'Playing: ' + val + ' (HTTP)'; }
+        else{ if(out) out.textContent = 'Connect MQTT or set Device HTTP Base'; }
+      };
+
+      // Open Door / Close Door buttons
+      $('btnOpenDoor').onclick = async ()=>{
+        const note = $('doorCmdNote');
+        if(mqttConnected && client){ client.publish(relayCmdTopicFor(1), 'ON'); if(note) note.textContent = 'Open command sent'; }
+        else if(CFG.httpBase){ await httpJSON('/relay/1/on', 3000); if(note) note.textContent = 'Open command sent (HTTP)'; }
+        else{ if(note) note.textContent = 'Connect MQTT or set Device HTTP Base'; }
+      };
+      $('btnCloseDoor').onclick = async ()=>{
+        const note = $('doorCmdNote');
+        if(mqttConnected && client){ client.publish(relayCmdTopicFor(1), 'OFF'); if(note) note.textContent = 'Close command sent'; }
+        else if(CFG.httpBase){ await httpJSON('/relay/1/off', 3000); if(note) note.textContent = 'Close command sent (HTTP)'; }
+        else{ if(note) note.textContent = 'Connect MQTT or set Device HTTP Base'; }
+      };
+
+      // Offline OTP pool handlers
+      $('btnPoolRegen').onclick = async ()=>{
+        const note = $('poolNote');
+        if(mqttConnected && client){
+          showCachedPool();
+          client.publish('esp32/otp/pool/regen', '1');
+          if(note) note.textContent = CFG.httpBase
+            ? 'Regeneration requested (MQTT)… refreshing from MQTT/HTTP.'
+            : 'Regeneration requested (MQTT)… waiting for pool update.';
+          if (CFG.httpBase) schedulePoolRefresh(1200, 'Pool refreshed from device over HTTP.');
+        } else if(CFG.httpBase){
+          try{
+            const j = await httpJSON('/otp/pool/regen', 3000);
+            if(j){
+              updatePoolDisplay(j);
+              if(note) note.textContent = 'Pool regenerated and refreshed from device.';
+            }
+            else if(note) note.textContent = 'Regen failed';
+          }catch(e){ if(note) note.textContent = 'Regen error'; }
+        } else {
+          if(note) note.textContent = 'Connect MQTT or set Device HTTP Base to regenerate';
+        }
+      };
+
+      // Actions
+      async function doLed(cmd){
+        ledInfo.textContent = 'Working…';
+        try{
+          if (mqttConnected && client) {
+            ledOnBtn.classList.toggle('disabled', cmd==='ON');
+            ledOffBtn.classList.toggle('disabled', cmd==='OFF');
+            client.publish(CFG.ledCmd, cmd);
+          } else {
+            if (cmd==='ON') await httpJSON('/on'); else if (cmd==='OFF') await httpJSON('/off'); else await httpJSON('/toggle');
+          }
+        } finally { ledInfo.textContent = ''; }
+      }
+      function relayCmdTopicFor(i){
+        const base = CFG.relCmd.replace(/\/cmd$/, '');
+        return `${base}/${i}/cmd`;
+      }
+      function relayStateTopicFor(i){
+        const base = CFG.relState.replace(/\/state$/, '');
+        return `${base}/${i}/state`;
+      }
+
+      function renderRelays(){
+        const box = document.getElementById('relaysBox');
+        box.innerHTML = '';
+        for (let i=1;i<=CFG.relayCount;i++){
+          const row = document.createElement('div');
+          row.className = 'section';
+          row.innerHTML = `
+            <div class="row" style="justify-content:space-between">
+              <strong>Relay ${i}</strong>
+              <span id="relState_${i}" class="muted">…</span>
+            </div>
+            <div class="actions">
+              <button id="relOn_${i}" class="btn">ON</button>
+              <button id="relOff_${i}" class="btn secondary">OFF</button>
+            </div>`;
+          box.appendChild(row);
+          const onB = document.getElementById(`relOn_${i}`);
+          const offB = document.getElementById(`relOff_${i}`);
+          onB.onclick = async ()=>{
+            if (mqttConnected && client) client.publish(relayCmdTopicFor(i), 'ON');
+            else await httpJSON(`/relay/${i}/on`);
+          };
+          offB.onclick = async ()=>{
+            if (mqttConnected && client) client.publish(relayCmdTopicFor(i), 'OFF');
+            else await httpJSON(`/relay/${i}/off`);
+          };
+        }
+      }
+      document.getElementById('ledOn').onclick = ()=> doLed('ON');
+      document.getElementById('ledOff').onclick= ()=> doLed('OFF');
+      document.getElementById('ledTog').onclick= ()=> doLed('TOGGLE');
+
+      // MQTT connect/disconnect
+      function connect(){
+        if (client) { try { client.end(true); } catch(_){} client = null; }
+        const url = `wss://${CFG.host}:${CFG.port}${CFG.path}`;
+        const options = {
+          clientId: CFG.clientId,
+          username: CFG.username || undefined,
+          password: CFG.password || undefined,
+          reconnectPeriod: 4000,
+          clean: true,
+          connectTimeout: 10000,
+          protocolVersion: 4,
+          keepalive: 30,
+          resubscribe: true,
+        };
+        connEl.textContent = 'Connecting…'; connEl.className = 'warn';
+        client = mqtt.connect(url, options);
+        client.on('connect', ()=>{
+          mqttConnected = true; connEl.textContent = 'Connected'; connEl.className = 'ok';
+          showCachedPool();
+          client.subscribe([CFG.ledState, CFG.hxTopic]);
+          for (let i=1;i<=CFG.relayCount;i++) client.subscribe(relayStateTopicFor(i));
+          // Hardcoded fallbacks — work even if Settings topics were customised
+          client.subscribe('esp32/led/state');
+          for (let i=1;i<=4;i++) client.subscribe(`esp32/relay/${i}/state`);
+          // Box state machine
+          client.subscribe('esp32/box/door');
+          client.subscribe('esp32/box/event');
+          // OTP replies and PIN state
+          client.subscribe(otpReplyTopic());
+          client.subscribe('esp32/otp/on/state');
+          client.subscribe('esp32/otp/pool');
+          client.subscribe('esp32/keypad/input');
+          setTimeout(()=>{ refreshPoolHTTP('Pool refreshed from device over HTTP.'); }, 800);
+        });
+        client.on('reconnect', ()=>{ connEl.textContent = 'Reconnecting…'; connEl.className = 'warn'; });
+        client.on('offline',  ()=>{ connEl.textContent = 'Offline'; connEl.className = 'warn'; showCachedPool(); });
+        client.on('close',    ()=>{ mqttConnected = false; connEl.textContent = 'Disconnected'; connEl.className = 'err'; showCachedPool(); });
+        client.on('end',      ()=>{ mqttConnected = false; connEl.textContent = 'Ended'; connEl.className = 'err'; showCachedPool(); });
+        client.on('error', (e)=>{ mqttConnected = false; connEl.textContent = 'Error'; connEl.className = 'err'; console.error('MQTT error:', e); showCachedPool(); });
+        client.on('message', (topic, payload)=>{
+          try{
+            const s = payloadToText(payload);
+            if (topic === CFG.ledState || topic === 'esp32/led/state') {
+              const j = JSON.parse(s); const on = !!j.on; $('ledLive').textContent = on?'ON':'OFF'; $('ledLive').className = on?'ok':'warn';
+            } else if (topic === CFG.hxTopic) {
+              const j = JSON.parse(s);
+              if (typeof j.value === 'number') $('hxVal').textContent = j.value.toFixed(3);
+              if (typeof j.unit === 'string') $('hxUnit').textContent = j.unit;
+              if (typeof j.raw  !== 'undefined') $('hxRaw').textContent = String(j.raw);
+              if (typeof j.age_ms !== 'undefined') { $('hxAge').textContent = String(j.age_ms) + ' ms'; lastHxAt = Date.now(); }
+              else { lastHxAt = Date.now(); $('hxAge').textContent = '0 ms'; }
+            } else if (topic === 'esp32/otp/on/state') {
+              try{ const j=JSON.parse(s); if(typeof j.pin==='string'){ updatePinDisplay(j.pin); s_otpOn.value=j.pin; } }catch(_){}
+            } else if (topic === 'esp32/otp/pool') {
+              try{
+                const j = JSON.parse(s);
+                updatePoolDisplay(j);
+              }catch(e){
+                console.error('OTP pool parse failed:', s, e);
+                const note = $('poolNote');
+                if (note) note.textContent = 'Pool received but could not be decoded';
+              }
+            } else if (topic === otpReplyTopic()) {
+              try{
+                const j = JSON.parse(s);
+                if (typeof j.on === 'string')  { s_otpOn.value  = j.on; updatePinDisplay(j.on); }
+                if (typeof j.off === 'string') s_otpOff.value = j.off;
+                if (typeof j.ok === 'boolean') $('settingsNote').textContent = j.ok ? 'OTP saved (MQTT)' : 'OTP save failed';
+                else $('settingsNote').textContent = 'OTP loaded (MQTT)';
+              }catch(_){ /* ignore */ }
+            } else if (topic === 'esp32/keypad/input') {
+              const box = $('keypadLiveBox');
+              if (box) {
+                if (!s || s.length === 0) {
+                  box.textContent = '----';
+                  box.style.borderColor = 'var(--border)';
+                  box.style.boxShadow = 'none';
+                } else {
+                  box.textContent = s.split('').join(' ');
+                  box.style.borderColor = '#a0c4ff';
+                  box.style.boxShadow = '0 0 8px #a0c4ff55';
+                }
+              }
+            } else if (topic === 'esp32/box/door') {
+              try{ const j=JSON.parse(s); const open=!!j.open; $('boxDoor').textContent=open?'Open':'Closed'; $('boxDoor').className=open?'warn':'ok'; }catch(_){}
+            } else if (topic === 'esp32/box/event') {
+              try{ const j=JSON.parse(s); const el=$('boxEvent'); if(el&&j.type){ el.textContent=j.type+' · '+new Date().toLocaleTimeString(); } }catch(_){}
+            } else {
+              for (let i=1;i<=Math.max(CFG.relayCount,4);i++){
+                if (topic === relayStateTopicFor(i) || topic === `esp32/relay/${i}/state`){
+                  const j = JSON.parse(s); const on = !!j.on;
+                  const el = document.getElementById(`relState_${i}`); if (el){ el.textContent = on?'ON':'OFF'; el.className = on?'ok':'warn'; }
+                }
+              }
+            }
+          } catch(_){ }
+        });
+      }
+      function disconnect(){ if (client){ try{ client.end(true); }catch(_){} } mqttConnected=false; connEl.textContent='Disconnected'; connEl.className=''; }
+      $('btnConnect').onclick = ()=>{ readSettingsFromUI(); saveSettings(CFG); applySettingsToUI(); connect(); };
+      $('btnDisconnect').onclick = ()=> disconnect();
+
+      // Init
+      applySettingsToUI();
+      renderRelays();
+      showCachedPool();
+      // Load offline pool via HTTP on startup (fallback if MQTT not yet connected)
+      if(CFG.httpBase){ httpJSON('/otp/pool',3000).then(j=>{ if(j) updatePoolDisplay(j); }).catch(()=>{}); }
+      setInterval(()=>{ if (lastHxAt) $('hxAge').textContent = (Date.now()-lastHxAt) + ' ms'; }, 500);
+      // Keypad polling (HTTP)
+      async function keyRefresh(){
+        if (!CFG.httpBase) return; // needs device HTTP base + CORS
+        try{
+          const j = await httpJSON('/keys');
+          if (j && j.ok){
+            if (typeof j.seq === 'number' && j.seq !== keySeq){
+              const log = keyLogEl();
+              if (log && lastData && lastData.length){
+                log.textContent += (log.textContent.length? '\n' : '') + lastData;
+                log.scrollTop = log.scrollHeight;
+              }
+              keySeq = j.seq;
+            }
+            lastData = j.data || '';
+            const view = (j.view && j.view.length) ? j.view : (j.data ? j.data.slice(-17) : '');
+            if (keyStr) keyStr.textContent = view || '(empty)';
+            if (keyAge) keyAge.textContent = (typeof j.age_ms === 'number') ? String(j.age_ms) : '--';
+            // Mirror into the live box next to Courier Access PIN
+            const liveBox = $('keypadLiveBox');
+            const liveAge = $('keypadLiveAge');
+            if (liveBox) {
+              const digits = j.data || '';
+              if (!digits.length) {
+                liveBox.textContent = '- - - -';
+                liveBox.style.borderColor = 'var(--border)';
+                liveBox.style.boxShadow = 'none';
+                liveBox.style.color = '#a0c4ff66';
+              } else {
+                liveBox.textContent = digits.split('').join(' ');
+                liveBox.style.borderColor = '#a0c4ff';
+                liveBox.style.boxShadow = '0 0 12px #a0c4ff44';
+                liveBox.style.color = '#a0c4ff';
+              }
+            }
+            if (liveAge) liveAge.textContent = (typeof j.age_ms === 'number') ? j.age_ms + ' ms ago' : '';
+          }
+        }catch(_){ /* ignore */ }
+      }
+      setInterval(keyRefresh, 250);
+    </script>
+  </body>
+  </html>

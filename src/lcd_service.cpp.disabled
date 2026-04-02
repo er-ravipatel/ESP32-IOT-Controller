@@ -1,0 +1,172 @@
+#include "lcd_service.h"
+#include <Wire.h>
+#include <LiquidCrystal_I2C.h>
+#include <Arduino.h>
+
+namespace {
+  LiquidCrystal_I2C g_lcd(LCD_I2C_ADDR, 16, 2);
+  bool g_inited = false;
+
+  // Timed message: show for durationMs then return to idle rotation
+  uint32_t g_msgUntil   = 0;
+  bool     g_msgActive  = false;
+
+  // Idle rotation
+  uint32_t g_rotateAt   = 0;
+  uint8_t  g_rotateIdx  = 0;
+  const uint32_t kRotateMs = 4000;
+
+  // Door/relay state for idle screens
+  bool g_doorOpen   = false;
+  bool g_relayOn    = false;
+  bool g_parcel     = false;
+  bool g_mqttOnline = false;
+  bool g_wifiOnline = false;
+
+  void printRow(uint8_t row, const char* text) {
+    g_lcd.setCursor(0, row);
+    char buf[17];
+    snprintf(buf, sizeof(buf), "%-16s", text);
+    g_lcd.print(buf);
+  }
+
+  void show(const char* line1, const char* line2, uint32_t durationMs = 0) {
+    if (!g_inited) return;
+    printRow(0, line1);
+    printRow(1, line2);
+    if (durationMs > 0) {
+      g_msgUntil  = millis() + durationMs;
+      g_msgActive = true;
+    } else {
+      g_msgActive = false;
+      g_msgUntil  = 0;
+    }
+  }
+
+  void showIdle() {
+    if (!g_inited) return;
+    uint8_t screens = g_parcel ? 2 : 1;
+    g_rotateIdx = g_rotateIdx % screens;
+    switch (g_rotateIdx) {
+      case 0: {
+        const char* doorStr  = g_doorOpen ? "Door: OPEN   " : "Door: CLOSED ";
+        const char* lockStr  = g_relayOn  ? "Lock: OPEN  " : "Lock: LOCKED";
+        show(doorStr, lockStr);
+        break;
+      }
+      case 1:
+        show("Parcel: YES", "Box Secured");
+        break;
+    }
+  }
+}
+
+namespace LcdService {
+
+  void begin() {
+    Wire.begin(LCD_SDA_PIN, LCD_SCL_PIN);
+    delay(500);      // allow LCD power-up
+    g_lcd.init();
+    delay(50);
+    g_lcd.clear();
+    delay(50);
+    g_lcd.backlight();
+    g_inited = true;
+    show("Courier Box", "Starting...", 2000);
+    Serial.printf("[LCD] I2C LCD init on SDA=%d SCL=%d addr=0x%02X\n",
+                  LCD_SDA_PIN, LCD_SCL_PIN, LCD_I2C_ADDR);
+  }
+
+  void loop() {
+    if (!g_inited) return;
+    uint32_t now = millis();
+    // If a timed message is active, wait for it to expire
+    if (g_msgActive) {
+      if (now >= g_msgUntil) {
+        g_msgActive = false;
+        g_rotateAt  = now + kRotateMs;
+        showIdle();
+      }
+      return;
+    }
+    // Idle rotation
+    if (now >= g_rotateAt) {
+      showIdle();
+      g_rotateIdx = (g_rotateIdx + 1) % (g_parcel ? 2 : 1);
+      g_rotateAt  = now + kRotateMs;
+    }
+  }
+
+  // ── Boot / connection ─────────────────────────────────────────────
+  void showBooting()        { show("Courier Box",   "Starting..."); }
+  void showConnectingWifi() { show("Courier Box",   "Connecting WiFi"); }
+  void showWifiConnected()  { g_wifiOnline = true;  show("Welcome!",       "Internet Found",  2000); }
+  void showNoInternet()     { g_wifiOnline = false; show("No Internet",    "Hotspot Mode"); }
+  void showMqttConnected()  { g_mqttOnline = true;  show("System Ready",   "Box is Online",   3000); }
+  void showMqttOffline()    { g_mqttOnline = false; show("MQTT Offline",   "Local Mode",      3000); }
+
+  // ── Events ────────────────────────────────────────────────────────
+  void showPinEntry(const char* digits) {
+    // Build spaced digit string e.g. "5 5 9 9"
+    char spaced[17] = {0};
+    size_t pos = 0;
+    for (size_t i = 0; digits[i] && pos < 15; i++) {
+      if (i > 0) spaced[pos++] = ' ';
+      spaced[pos++] = digits[i];
+    }
+    show("PIN Entry:", spaced);  // no timeout — stays until next event
+  }
+
+  void showPleaseWait() {
+    show("Please Wait", "Retry PIN", 2000);
+  }
+
+  void showAccessGranted() {
+    show("Access Granted", "Door Unlocked", 3000);
+  }
+
+  void showDoorUnlocked() {
+    g_relayOn = true;
+    show("Door Unlocked", "", 3000);
+  }
+
+  void showAutoLocked() {
+    g_relayOn = false;
+    show("Door Locked", "Auto Locked", 3000);
+  }
+
+  void showManualLocked() {
+    g_relayOn = false;
+    show("Door Locked", "Manual Lock", 3000);
+  }
+
+  void showDoorOpened() {
+    g_doorOpen = true;
+    show("Door Opened", "Monitor ON", 3000);
+  }
+
+  void showDoorClosed() {
+    g_doorOpen = false;
+    show("Door Closed", "Auto Locking", 3000);
+  }
+
+  void showOtpDisplay(const char* digits) {
+    char spaced[17] = {0};
+    size_t pos = 0;
+    for (size_t i = 0; digits[i] && pos < 15; i++) {
+      if (i > 0) spaced[pos++] = ' ';
+      spaced[pos++] = digits[i];
+    }
+    show("OTP Display:", spaced, 5000);
+  }
+
+  void showWifiLost() {
+    g_wifiOnline = false;
+    show("WiFi Lost", "Reconnecting...");
+  }
+
+  void showMqttLost() {
+    g_mqttOnline = false;
+    show("MQTT Offline", "Local Mode");
+  }
+}
