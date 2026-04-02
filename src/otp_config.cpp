@@ -75,10 +75,19 @@ namespace OtpConfig {
   // ── Offline OTP pool ─────────────────────────────────────────────────────
 
   void generatePool() {
-    g_poolCnt = OTP_POOL_SIZE;
+    g_poolCnt = 0;
     for (int i = 0; i < OTP_POOL_SIZE; i++) {
-      uint32_t r = esp_random() % 9000 + 1000;  // always 4 digits 1000–9999
-      g_pool[i] = String(r);
+      String code;
+      // Keep generating until we get a value not already in the pool
+      for (int attempt = 0; attempt < 200; attempt++) {
+        uint32_t r = esp_random() % 9000 + 1000;  // always 4 digits 1000–9999
+        code = String(r);
+        bool dup = false;
+        for (int j = 0; j < i; j++) { if (g_pool[j] == code) { dup = true; break; } }
+        if (!dup) break;
+      }
+      g_pool[i] = code;
+      g_poolCnt++;
     }
     if (prefs.begin(NS, /*readOnly=*/false)) {
       savePool(prefs);

@@ -233,8 +233,9 @@ void loop() {
     mdnsStarted = false;
   }
 
-  // Background: reconnect every 5s if STA is down and portal is not running
-  if (!g_manualOffline && WiFi.status() != WL_CONNECTED && !Portal::running()) {
+  // Background: reconnect every 5s if STA is down.
+  // We allow reconnect even while the portal AP is active — connectWiFi() preserves AP+STA mode.
+  if (!g_manualOffline && WiFi.status() != WL_CONNECTED) {
     uint32_t now = millis();
     if (now - lastAttempt > 5000) {
       Serial.println(F("Reconnecting to Wi-Fi..."));

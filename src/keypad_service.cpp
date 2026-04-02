@@ -107,6 +107,7 @@ namespace KeypadService {
         g_len = 0; g_buf[0] = '\0'; // clear buffer
         g_seq++;                     // mark newline event
         g_prevKey = 0;
+        if (MqttMin::connected()) MqttMin::publish("esp32/keypad/input", "", false);
 
       } else {
         g_prevKey = '#';
@@ -132,7 +133,9 @@ namespace KeypadService {
       g_buf[g_len++] = key;
       g_buf[g_len] = '\0';
       Serial.print(key);
-
+      // Publish live buffer so remote.html can show what is being typed
+      if (MqttMin::connected())
+        MqttMin::publish("esp32/keypad/input", g_buf, false);
     }
 
     // PIN match: buffer must END with exact PIN and be exactly PIN length
@@ -153,6 +156,7 @@ namespace KeypadService {
 
       Serial.println(F("  => UNLOCKED"));
       g_len = 0; g_buf[0] = '\0'; g_prevKey = 0;
+      if (MqttMin::connected()) MqttMin::publish("esp32/keypad/input", "", false);
       // Auto-rotate unlock PIN after each use
       uint32_t r = esp_random() % 9000 + 1000;  // always 4 digits: 1000–9999
       String newPin = String(r);
@@ -167,6 +171,7 @@ namespace KeypadService {
       Portal::setLed(true);
       Relay::set(true);                   // unlock — auto-offs after 5s
       g_len = 0; g_buf[0] = '\0'; g_prevKey = 0;
+      if (MqttMin::connected()) MqttMin::publish("esp32/keypad/input", "", false);
       Serial.printf("[OTP] Offline unlock — pool remaining: %d\n", OtpConfig::poolCount());
     } else if (exactMatch(offCode)) {
       Portal::setLed(false);
@@ -174,6 +179,7 @@ namespace KeypadService {
 
       Serial.println(F("  => LOCKED (manual)"));
       g_len = 0; g_buf[0] = '\0'; g_prevKey = 0;
+      if (MqttMin::connected()) MqttMin::publish("esp32/keypad/input", "", false);
     }
   }
 
